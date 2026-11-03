@@ -1,0 +1,16 @@
+{
+  "name": "tracer",
+  "private": true,
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "start": "node scripts/dev.mjs",
+    "dev": "node scripts/dev.mjs",
+    "build:shared": "npm run build -w @tracer/shared",
+    "dev:api": "npm run start:dev -w @tracer/api",
+    "dev:web": "npm run dev -w @tracer/web",
+    "db:migrate": "npm run prisma:migrate -w @tracer/api",
+    "db:seed": "npm run prisma:seed -w @tracer/api",
+    "db:wilayah": "npm run db:wilayah -w @tracer/api",
+    "typecheck": "npm run build:shared && npm run typecheck -w @tracer/api && npm run typecheck -w @tracer/web"
+  }
+}

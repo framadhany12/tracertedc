@@ -1,0 +1,1255 @@
+// =====================================================================
+// Prisma schema - Sistem Tracer Study & Portal Rekrutmen
+// Salin ke apps/api/prisma/schema.prisma. Sumber kolom: assets/schema.sql.
+// Konvensi: model PascalCase, field camelCase, tabel & kolom DB snake_case (@map/@@map).
+// Kolom turunan (graduationYear, contactMissing, currentMarker) diisi oleh service.
+// =====================================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["fullTextIndex"] // GA di Prisma 6; wajib di Prisma 5 untuk @@fulltext
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------
+// Enum
+// ---------------------------------------------------------------------
+
+enum UserRole {
+  super_admin
+  admin_tracer
+  alumni
+  employer
+}
+
+enum UserStatus {
+  pending_activation
+  active
+  suspended
+}
+
+enum StudyProgramLevel {
+  D3
+  D4
+  S1
+  S2
+  S3
+  Profesi
+}
+
+enum AdminScopeLevel {
+  universitas
+  prodi // = jurusan; di Politeknik TEDC tiap jurusan adalah satu program studi
+}
+
+enum Channel {
+  email
+  whatsapp
+}
+
+enum Gender {
+  L
+  P
+}
+
+enum ImportSource {
+  file
+}
+
+enum ImportStatus {
+  validating
+  preview
+  importing
+  completed
+  failed
+  cancelled
+}
+
+enum SkillLevel {
+  dasar
+  menengah
+  mahir
+}
+
+enum AlumniDocumentType {
+  cv
+  portfolio
+  transcript
+  other
+}
+
+enum ActivityType {
+  bekerja
+  wiraswasta
+  studi_lanjut
+  mencari_kerja
+}
+
+enum IkuActivity {
+  bekerja
+  wiraswasta
+  studi_lanjut
+  mencari_kerja
+  belum_diketahui
+}
+
+enum EmploymentType {
+  full_time
+  part_time
+  kontrak
+  magang
+  freelance
+}
+
+enum OrganizationLevel {
+  lokal
+  nasional
+  multinasional
+}
+
+enum FieldRelevance {
+  tinggi
+  sedang
+  rendah
+}
+
+enum CareerSource {
+  manual
+  questionnaire
+  hired
+}
+
+enum QuestionnaireType {
+  kemdikti
+  internal
+}
+
+enum QuestionType {
+  short_text
+  long_text
+  number
+  date
+  single_choice
+  multiple_choice
+  scale
+  dropdown
+}
+
+enum ConditionOperator {
+  equals
+  not_equals
+  in
+  not_in
+  answered
+}
+
+enum TracerPeriodStatus {
+  draft
+  active
+  closed
+}
+
+enum TracerStatus {
+  belum_mengisi
+  sedang_mengisi
+  selesai
+}
+
+enum OutboundPurpose {
+  activation
+  password_reset
+  otp
+  tracer_reminder
+  notification
+  other
+}
+
+enum OutboundStatus {
+  queued
+  sent
+  delivered
+  failed
+  skipped
+}
+
+enum CompanyStatus {
+  draft
+  pending
+  approved
+  rejected
+  suspended
+}
+
+enum CompanyMemberRole {
+  owner
+  recruiter
+}
+
+enum CompanyDocumentType {
+  nib
+  akta
+  npwp
+  siup
+  other
+}
+
+enum WorkMode {
+  onsite
+  remote
+  hybrid
+}
+
+enum JobStatus {
+  draft
+  published
+  closed
+}
+
+enum JobClosedReason {
+  manual
+  deadline
+  quota
+  company_suspended
+}
+
+enum InvitationStatus {
+  sent
+  accepted
+  declined
+  expired
+}
+
+enum ApplicationStatus {
+  applied
+  reviewed
+  interview
+  hired
+  rejected
+  withdrawn
+}
+
+enum InterviewMode {
+  online
+  offline
+}
+
+enum InterviewStatus {
+  proposed
+  confirmed
+  reschedule_requested
+  cancelled
+  done
+}
+
+enum ConversationReason {
+  interview
+  invitation
+}
+
+enum ReportStatus {
+  open
+  reviewed
+  actioned
+}
+
+enum ExportSourceType {
+  alumni_field
+  question_code
+  iku_field
+  constant
+  formula
+}
+
+enum ExportType {
+  kemdikti
+  statistik
+  alumni
+  pelamar
+}
+
+enum ExportFormat {
+  xlsx
+  csv
+}
+
+enum ExportStatus {
+  queued
+  processing
+  completed
+  failed
+}
+
+// ---------------------------------------------------------------------
+// 1. Pengguna, peran & akses
+// ---------------------------------------------------------------------
+
+model User {
+  id                 BigInt     @id @default(autoincrement()) @db.UnsignedBigInt
+  name               String     @db.VarChar(150)
+  username           String?    @unique @db.VarChar(50) // NIM untuk alumni
+  email              String?    @unique @db.VarChar(150)
+  phone              String?    @db.VarChar(20) // format 62xxxxxxxxxx
+  password           String?    @db.VarChar(255) // hash argon2, NULL sampai aktivasi
+  role               UserRole
+  status             UserStatus @default(pending_activation)
+  mustChangePassword Boolean    @default(false) @map("must_change_password")
+  emailVerifiedAt    DateTime?  @map("email_verified_at") @db.Timestamp(0)
+  phoneVerifiedAt    DateTime?  @map("phone_verified_at") @db.Timestamp(0)
+  twoFactorSecret    String?    @map("two_factor_secret") @db.Text // terenkripsi
+  failedLoginCount   Int        @default(0) @map("failed_login_count") @db.UnsignedTinyInt
+  lockedUntil        DateTime?  @map("locked_until") @db.Timestamp(0)
+  lastLoginAt        DateTime?  @map("last_login_at") @db.Timestamp(0)
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamp(0)
+  deletedAt          DateTime?  @map("deleted_at") @db.Timestamp(0)
+
+  adminScopes           AdminScope[]
+  refreshTokens         RefreshToken[]
+  passwordResetTokens   PasswordResetToken[]
+  accountActivations    AccountActivation[]
+  otpCodes              OtpCode[]
+  consents              Consent[]
+  importBatches         ImportBatch[]
+  alumni                Alumni?
+  questionnaires        Questionnaire[]
+  tracerPeriods         TracerPeriod[]
+  reopenedResponses     TracerResponse[]
+  reminderCampaigns     ReminderCampaign[]
+  outboundMessages      OutboundMessage[]
+  verifiedCompanies     Company[]
+  companyMembership     CompanyUser?
+  verificationLogs      CompanyVerificationLog[]
+  jobPostings           JobPosting[]
+  jobInvitations        JobInvitation[]
+  statusChanges         ApplicationStatusHistory[]
+  interviewSchedules    InterviewSchedule[]
+  sentMessages          ConversationMessage[]
+  messageReports        MessageReport[]          @relation("MessageReportReporter")
+  reviewedReports       MessageReport[]          @relation("MessageReportReviewer")
+  notifications         Notification[]
+  exportJobs            ExportJob[]
+  settingsUpdated       Setting[]
+  auditLogs             AuditLog[]
+
+  @@index([role, status], map: "idx_users_role_status")
+  @@map("users")
+}
+
+/// Jurusan / program studi. TEDC tidak memakai fakultas.
+model StudyProgram {
+  id          BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  pddiktiCode String            @unique @map("pddikti_code") @db.VarChar(20)
+  name        String            @db.VarChar(150)
+  level       StudyProgramLevel
+  isActive    Boolean           @default(true) @map("is_active")
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamp(0)
+  deletedAt   DateTime?         @map("deleted_at") @db.Timestamp(0)
+
+  adminScopes         AdminScope[]
+  alumni              Alumni[]
+  tracerPeriods       TracerPeriodStudyProgram[]
+  jobPostings         JobPostingStudyProgram[]
+
+  @@map("study_programs")
+}
+
+model AdminScope {
+  id             BigInt          @id @default(autoincrement()) @db.UnsignedBigInt
+  userId         BigInt          @map("user_id") @db.UnsignedBigInt
+  scopeLevel     AdminScopeLevel @map("scope_level")
+  studyProgramId BigInt?         @map("study_program_id") @db.UnsignedBigInt // wajib jika prodi
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studyProgram StudyProgram? @relation(fields: [studyProgramId], references: [id])
+
+  @@map("admin_scopes")
+}
+
+model RefreshToken {
+  id         BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  userId     BigInt    @map("user_id") @db.UnsignedBigInt
+  tokenHash  String    @unique @map("token_hash") @db.Char(64) // sha256; token asli hanya di cookie httpOnly
+  familyId   String    @map("family_id") @db.Char(36) // rantai rotasi
+  expiresAt  DateTime  @map("expires_at") @db.Timestamp(0)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamp(0)
+  replacedBy BigInt?   @map("replaced_by") @db.UnsignedBigInt
+  ipAddress  String?   @map("ip_address") @db.VarChar(45)
+  userAgent  String?   @map("user_agent") @db.VarChar(255)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt], map: "idx_refresh_user")
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  userId    BigInt    @map("user_id") @db.UnsignedBigInt
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamp(0) // 60 menit
+  usedAt    DateTime? @map("used_at") @db.Timestamp(0)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_tokens")
+}
+
+model AccountActivation {
+  id        BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  userId    BigInt    @map("user_id") @db.UnsignedBigInt
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamp(0)
+  usedAt    DateTime? @map("used_at") @db.Timestamp(0)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamp(0)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("account_activations")
+}
+
+model OtpCode {
+  id         BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  userId     BigInt    @map("user_id") @db.UnsignedBigInt
+  channel    Channel
+  target     String    @db.VarChar(150) // email/HP yang diverifikasi
+  codeHash   String    @map("code_hash") @db.VarChar(255)
+  attempts   Int       @default(0) @db.UnsignedTinyInt
+  expiresAt  DateTime  @map("expires_at") @db.Timestamp(0)
+  verifiedAt DateTime? @map("verified_at") @db.Timestamp(0)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("otp_codes")
+}
+
+model Consent {
+  id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  userId      BigInt   @map("user_id") @db.UnsignedBigInt
+  type        String   @db.VarChar(50) // 'data_processing', 'talent_visibility'
+  textVersion String   @map("text_version") @db.VarChar(20)
+  agreedAt    DateTime @map("agreed_at") @db.Timestamp(0)
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("consents")
+}
+
+// ---------------------------------------------------------------------
+// 2. Master data alumni & impor
+// ---------------------------------------------------------------------
+
+model ImportBatch {
+  id              BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  uploadedById    BigInt       @map("uploaded_by") @db.UnsignedBigInt
+  source          ImportSource @default(file)
+  filePath        String?      @map("file_path") @db.VarChar(255)
+  status          ImportStatus @default(validating)
+  totalRows       Int          @default(0) @map("total_rows") @db.UnsignedInt
+  newRows         Int          @default(0) @map("new_rows") @db.UnsignedInt
+  updatedRows     Int          @default(0) @map("updated_rows") @db.UnsignedInt
+  failedRows      Int          @default(0) @map("failed_rows") @db.UnsignedInt
+  errorReportPath String?      @map("error_report_path") @db.VarChar(255)
+  previewPayload  Json?        @map("preview_payload")
+  completedAt     DateTime?    @map("completed_at") @db.Timestamp(0)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  uploadedBy User      @relation(fields: [uploadedById], references: [id])
+  alumni     Alumni[]
+
+  @@map("import_batches")
+}
+
+model Alumni {
+  id                  BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  userId              BigInt?   @unique @map("user_id") @db.UnsignedBigInt // NULL sampai akun digenerate
+  studyProgramId      BigInt    @map("study_program_id") @db.UnsignedBigInt
+  nim                 String    @db.VarChar(30)
+  name                String    @db.VarChar(150)
+  email               String?   @db.VarChar(150)
+  phone               String?   @db.VarChar(20)
+  gender              Gender?
+  entryYear           Int?      @map("entry_year") @db.Year
+  graduationDate      DateTime  @map("graduation_date") @db.Date
+  graduationYear      Int       @map("graduation_year") @db.Year // = tahun graduationDate, diisi service
+  gpa                 Decimal?  @db.Decimal(3, 2)
+  contactMissing      Boolean   @default(false) @map("contact_missing") // email & phone kosong, diisi service
+  headline            String?   @db.VarChar(200)
+  summary             String?   @db.Text
+  province            String?   @db.VarChar(100)
+  city                String?   @db.VarChar(100)
+  openToWork          Boolean   @default(false) @map("open_to_work")
+  talentVisible       Boolean   @default(false) @map("talent_visible")
+  profileCompleteness Int       @default(0) @map("profile_completeness") @db.UnsignedTinyInt
+  importBatchId       BigInt?   @map("import_batch_id") @db.UnsignedBigInt
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamp(0)
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamp(0)
+
+  user            User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  studyProgram    StudyProgram          @relation(fields: [studyProgramId], references: [id])
+  importBatch     ImportBatch?          @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  skills          AlumniSkill[]
+  certifications  AlumniCertification[]
+  documents       AlumniDocument[]
+  careerEntries   CareerEntry[]
+  ikuSnapshot     AlumniIkuSnapshot?
+  tracerResponses TracerResponse[]
+  invitations     JobInvitation[]
+  applications    JobApplication[]
+  conversations   Conversation[]
+
+  @@unique([nim, studyProgramId], map: "uq_alumni_nim_prodi")
+  @@index([studyProgramId, graduationYear], map: "idx_alumni_prodi_year")
+  @@map("alumni")
+}
+
+// ---------------------------------------------------------------------
+// 3. Profil profesional
+// ---------------------------------------------------------------------
+
+model Skill {
+  id        BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  name      String   @unique @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  alumni      AlumniSkill[]
+  jobPostings JobPostingSkill[]
+
+  @@map("skills")
+}
+
+model AlumniSkill {
+  alumniId BigInt      @map("alumni_id") @db.UnsignedBigInt
+  skillId  BigInt      @map("skill_id") @db.UnsignedBigInt
+  level    SkillLevel?
+
+  alumni Alumni @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  skill  Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([alumniId, skillId])
+  @@map("alumni_skills")
+}
+
+model AlumniCertification {
+  id            BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  alumniId      BigInt    @map("alumni_id") @db.UnsignedBigInt
+  name          String    @db.VarChar(200)
+  issuer        String?   @db.VarChar(200)
+  issuedAt      DateTime? @map("issued_at") @db.Date
+  expiresAt     DateTime? @map("expires_at") @db.Date
+  credentialUrl String?   @map("credential_url") @db.VarChar(255)
+  filePath      String?   @map("file_path") @db.VarChar(255)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  alumni Alumni @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+
+  @@map("alumni_certifications")
+}
+
+model AlumniDocument {
+  id        BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  alumniId  BigInt             @map("alumni_id") @db.UnsignedBigInt
+  type      AlumniDocumentType
+  title     String             @db.VarChar(150)
+  filePath  String             @map("file_path") @db.VarChar(255) // disk privat
+  mimeType  String             @map("mime_type") @db.VarChar(100)
+  sizeBytes Int                @map("size_bytes") @db.UnsignedInt
+  isPrimary Boolean            @default(false) @map("is_primary")
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime           @updatedAt @map("updated_at") @db.Timestamp(0)
+  deletedAt DateTime?          @map("deleted_at") @db.Timestamp(0) // soft delete: snapshot lamaran tetap valid
+
+  alumni       Alumni           @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  applications JobApplication[]
+
+  @@map("alumni_documents")
+}
+
+// ---------------------------------------------------------------------
+// 4. Referensi IKU & riwayat karir
+// ---------------------------------------------------------------------
+
+model SalaryRange {
+  id           BigInt  @id @default(autoincrement()) @db.UnsignedBigInt
+  label        String  @db.VarChar(100) // "Rp3–5 juta"
+  minAmount    BigInt  @map("min_amount") @db.UnsignedBigInt
+  maxAmount    BigInt? @map("max_amount") @db.UnsignedBigInt // NULL = tak terbatas
+  kemdiktiCode String? @map("kemdikti_code") @db.VarChar(20)
+  sortOrder    Int     @default(0) @map("sort_order") @db.UnsignedSmallInt
+
+  careerEntries CareerEntry[]
+  ikuSnapshots  AlumniIkuSnapshot[]
+
+  @@map("salary_ranges")
+}
+
+model RegionalMinimumWage {
+  id       BigInt @id @default(autoincrement()) @db.UnsignedBigInt
+  province String @db.VarChar(100)
+  year     Int    @db.Year
+  amount   BigInt @db.UnsignedBigInt // UMP rupiah/bulan
+
+  @@unique([province, year], map: "uq_ump")
+  @@map("regional_minimum_wages")
+}
+
+model CareerEntry {
+  id                BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  alumniId          BigInt             @map("alumni_id") @db.UnsignedBigInt
+  activityType      ActivityType       @map("activity_type")
+  employmentType    EmploymentType?    @map("employment_type")
+  organizationName  String?            @map("organization_name") @db.VarChar(200) // perusahaan / usaha / kampus
+  position          String?            @db.VarChar(150)
+  organizationLevel OrganizationLevel? @map("organization_level")
+  salaryRangeId     BigInt?            @map("salary_range_id") @db.UnsignedBigInt
+  salaryAmount      BigInt?            @map("salary_amount") @db.UnsignedBigInt
+  fieldRelevance    FieldRelevance?    @map("field_relevance")
+  province          String?            @db.VarChar(100)
+  startDate         DateTime           @map("start_date") @db.Date
+  endDate           DateTime?          @map("end_date") @db.Date
+  isCurrent         Boolean            @default(false) @map("is_current")
+  source            CareerSource       @default(manual)
+  tracerResponseId  BigInt?            @map("tracer_response_id") @db.UnsignedBigInt
+  jobApplicationId  BigInt?            @map("job_application_id") @db.UnsignedBigInt
+  // Satu current per alumni: service mengisi alumniId saat entri current & tidak terhapus, NULL selain itu
+  currentMarker     BigInt?            @unique(map: "uq_career_one_current") @map("current_marker") @db.UnsignedBigInt
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamp(0)
+  deletedAt         DateTime?          @map("deleted_at") @db.Timestamp(0)
+
+  // Tanpa Cascade: alumni memakai soft delete, riwayat karir harus tetap ada untuk data IKU.
+  alumni         Alumni          @relation(fields: [alumniId], references: [id])
+  salaryRange    SalaryRange?    @relation(fields: [salaryRangeId], references: [id])
+  tracerResponse TracerResponse? @relation(fields: [tracerResponseId], references: [id], onDelete: SetNull)
+  jobApplication JobApplication? @relation(fields: [jobApplicationId], references: [id], onDelete: SetNull)
+
+  @@index([alumniId, startDate], map: "idx_career_alumni_start")
+  @@map("career_entries")
+}
+
+model AlumniIkuSnapshot {
+  alumniId             BigInt          @id @map("alumni_id") @db.UnsignedBigInt
+  currentActivity      IkuActivity     @map("current_activity")
+  firstJobStartDate    DateTime?       @map("first_job_start_date") @db.Date
+  waitingMonths        Int?            @map("waiting_months") @db.SmallInt // masa tunggu kerja pertama
+  fieldRelevance       FieldRelevance? @map("field_relevance")
+  salaryRangeId        BigInt?         @map("salary_range_id") @db.UnsignedBigInt
+  meetsSalaryThreshold Boolean?        @map("meets_salary_threshold") // gaji ≥ pengali × UMP
+  countsForIku1        Boolean         @default(false) @map("counts_for_iku1")
+  calculatedAt         DateTime        @map("calculated_at") @db.Timestamp(0)
+
+  alumni      Alumni       @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  salaryRange SalaryRange? @relation(fields: [salaryRangeId], references: [id])
+
+  @@map("alumni_iku_snapshots")
+}
+
+// ---------------------------------------------------------------------
+// 5. Kuesioner & periode tracer
+// ---------------------------------------------------------------------
+
+model Questionnaire {
+  id          BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  title       String            @db.VarChar(200)
+  type        QuestionnaireType
+  version     Int               @default(1) @db.UnsignedSmallInt
+  parentId    BigInt?           @map("parent_id") @db.UnsignedBigInt // versi sebelumnya
+  isLocked    Boolean           @default(false) @map("is_locked")
+  createdById BigInt            @map("created_by") @db.UnsignedBigInt
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  parent        Questionnaire?          @relation("QuestionnaireVersions", fields: [parentId], references: [id])
+  versions      Questionnaire[]         @relation("QuestionnaireVersions")
+  createdBy     User                    @relation(fields: [createdById], references: [id])
+  sections      QuestionnaireSection[]
+  questions     Question[]
+  tracerPeriods TracerPeriod[]
+
+  @@map("questionnaires")
+}
+
+model QuestionnaireSection {
+  id              BigInt  @id @default(autoincrement()) @db.UnsignedBigInt
+  questionnaireId BigInt  @map("questionnaire_id") @db.UnsignedBigInt
+  title           String  @db.VarChar(200)
+  description     String? @db.Text
+  sortOrder       Int     @default(0) @map("sort_order") @db.UnsignedSmallInt
+
+  questionnaire Questionnaire @relation(fields: [questionnaireId], references: [id], onDelete: Cascade)
+  questions     Question[]
+
+  @@map("questionnaire_sections")
+}
+
+model Question {
+  id              BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  questionnaireId BigInt       @map("questionnaire_id") @db.UnsignedBigInt
+  sectionId       BigInt       @map("section_id") @db.UnsignedBigInt
+  code            String?      @db.VarChar(30) // kode variabel Kemdikti, mis. f8, f502
+  type            QuestionType
+  text            String       @db.Text
+  helpText        String?      @map("help_text") @db.Text
+  isRequired      Boolean      @default(true) @map("is_required")
+  validation      Json? // {min, max, regex}
+  mapsTo          String?      @map("maps_to") @db.VarChar(50) // field career_entries yang diisi
+  sortOrder       Int          @default(0) @map("sort_order") @db.UnsignedSmallInt
+
+  questionnaire Questionnaire        @relation(fields: [questionnaireId], references: [id], onDelete: Cascade)
+  section       QuestionnaireSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  options       QuestionOption[]
+  conditions    QuestionCondition[]  @relation("ConditionTarget")
+  dependents    QuestionCondition[]  @relation("ConditionSource")
+  answers       TracerAnswer[]
+
+  @@unique([questionnaireId, code], map: "uq_question_code")
+  @@map("questions")
+}
+
+model QuestionOption {
+  id         BigInt @id @default(autoincrement()) @db.UnsignedBigInt
+  questionId BigInt @map("question_id") @db.UnsignedBigInt
+  label      String @db.VarChar(255)
+  value      String @db.VarChar(50) // nilai yang diekspor
+  sortOrder  Int    @default(0) @map("sort_order") @db.UnsignedSmallInt
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@map("question_options")
+}
+
+model QuestionCondition {
+  id                  BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  questionId          BigInt            @map("question_id") @db.UnsignedBigInt // pertanyaan yang ditampilkan
+  dependsOnQuestionId BigInt            @map("depends_on_question_id") @db.UnsignedBigInt
+  operator            ConditionOperator
+  value               Json?
+  groupNo             Int               @default(1) @map("group_no") @db.UnsignedTinyInt // satu grup = AND, antar grup = OR
+
+  question  Question @relation("ConditionTarget", fields: [questionId], references: [id], onDelete: Cascade)
+  dependsOn Question @relation("ConditionSource", fields: [dependsOnQuestionId], references: [id], onDelete: Cascade)
+
+  @@map("question_conditions")
+}
+
+model TracerPeriod {
+  id                 BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  name               String             @db.VarChar(150)
+  questionnaireId    BigInt             @map("questionnaire_id") @db.UnsignedBigInt
+  graduationYearFrom Int                @map("graduation_year_from") @db.Year
+  graduationYearTo   Int                @map("graduation_year_to") @db.Year
+  startsAt           DateTime           @map("starts_at") @db.DateTime(0)
+  endsAt             DateTime           @map("ends_at") @db.DateTime(0)
+  isMandatory        Boolean            @default(true) @map("is_mandatory")
+  status             TracerPeriodStatus @default(draft)
+  autoReminderDays   Json?              @map("auto_reminder_days") // mis. [7,14,-3]
+  createdById        BigInt             @map("created_by") @db.UnsignedBigInt
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  questionnaire     Questionnaire              @relation(fields: [questionnaireId], references: [id])
+  createdBy         User                       @relation(fields: [createdById], references: [id])
+  studyPrograms     TracerPeriodStudyProgram[] // kosong = semua prodi
+  responses         TracerResponse[]
+  reminderCampaigns ReminderCampaign[]
+
+  @@map("tracer_periods")
+}
+
+model TracerPeriodStudyProgram {
+  tracerPeriodId BigInt @map("tracer_period_id") @db.UnsignedBigInt
+  studyProgramId BigInt @map("study_program_id") @db.UnsignedBigInt
+
+  tracerPeriod TracerPeriod @relation(fields: [tracerPeriodId], references: [id], onDelete: Cascade)
+  studyProgram StudyProgram @relation(fields: [studyProgramId], references: [id], onDelete: Cascade)
+
+  @@id([tracerPeriodId, studyProgramId])
+  @@map("tracer_period_study_programs")
+}
+
+model TracerResponse {
+  id             BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  tracerPeriodId BigInt       @map("tracer_period_id") @db.UnsignedBigInt
+  alumniId       BigInt       @map("alumni_id") @db.UnsignedBigInt
+  status         TracerStatus @default(belum_mengisi)
+  startedAt      DateTime?    @map("started_at") @db.Timestamp(0)
+  lastSavedAt    DateTime?    @map("last_saved_at") @db.Timestamp(0)
+  submittedAt    DateTime?    @map("submitted_at") @db.Timestamp(0) // pernah selesai → gate job portal
+  reopenedAt     DateTime?    @map("reopened_at") @db.Timestamp(0)
+  reopenedById   BigInt?      @map("reopened_by") @db.UnsignedBigInt
+  reopenReason   String?      @map("reopen_reason") @db.VarChar(255)
+  lastRemindedAt DateTime?    @map("last_reminded_at") @db.Timestamp(0)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  tracerPeriod  TracerPeriod   @relation(fields: [tracerPeriodId], references: [id], onDelete: Cascade)
+  alumni        Alumni         @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  reopenedBy    User?          @relation(fields: [reopenedById], references: [id])
+  answers       TracerAnswer[]
+  careerEntries CareerEntry[]
+
+  @@unique([tracerPeriodId, alumniId], map: "uq_response")
+  @@index([tracerPeriodId, status], map: "idx_response_status")
+  @@map("tracer_responses")
+}
+
+model TracerAnswer {
+  id               BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  tracerResponseId BigInt    @map("tracer_response_id") @db.UnsignedBigInt
+  questionId       BigInt    @map("question_id") @db.UnsignedBigInt
+  valueText        String?   @map("value_text") @db.Text
+  valueNumber      Decimal?  @map("value_number") @db.Decimal(15, 2)
+  valueDate        DateTime? @map("value_date") @db.Date
+  valueOptions     Json?     @map("value_options") // array question_options.id
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  tracerResponse TracerResponse @relation(fields: [tracerResponseId], references: [id], onDelete: Cascade)
+  question       Question       @relation(fields: [questionId], references: [id])
+
+  @@unique([tracerResponseId, questionId], map: "uq_answer")
+  @@map("tracer_answers")
+}
+
+// ---------------------------------------------------------------------
+// 6. Pesan keluar, template & reminder
+// ---------------------------------------------------------------------
+
+model MessageTemplate {
+  id        BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  code      String   @db.VarChar(50) // 'activation', 'tracer_reminder', 'ats_interview'
+  channel   Channel
+  subject   String?  @db.VarChar(200)
+  body      String   @db.Text // placeholder {{nama}}, {{tautan}}
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  outboundMessages OutboundMessage[]
+
+  @@unique([code, channel], map: "uq_template")
+  @@map("message_templates")
+}
+
+model ReminderCampaign {
+  id             BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tracerPeriodId BigInt   @map("tracer_period_id") @db.UnsignedBigInt
+  sentById       BigInt?  @map("sent_by") @db.UnsignedBigInt // NULL = otomatis terjadwal
+  channels       Json // ["email","whatsapp"]
+  targetStatuses Json     @map("target_statuses") // ["belum_mengisi"]
+  filters        Json? // prodi, tahun lulus
+  targetCount    Int      @default(0) @map("target_count") @db.UnsignedInt
+  queuedCount    Int      @default(0) @map("queued_count") @db.UnsignedInt
+  skippedCount   Int      @default(0) @map("skipped_count") @db.UnsignedInt
+  failedCount    Int      @default(0) @map("failed_count") @db.UnsignedInt
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamp(0)
+
+  tracerPeriod     TracerPeriod      @relation(fields: [tracerPeriodId], references: [id], onDelete: Cascade)
+  sentBy           User?             @relation(fields: [sentById], references: [id])
+  outboundMessages OutboundMessage[]
+
+  @@map("reminder_campaigns")
+}
+
+model OutboundMessage {
+  id                 BigInt          @id @default(autoincrement()) @db.UnsignedBigInt
+  userId             BigInt?         @map("user_id") @db.UnsignedBigInt
+  channel            Channel
+  purpose            OutboundPurpose
+  recipient          String          @db.VarChar(150)
+  templateId         BigInt?         @map("template_id") @db.UnsignedBigInt
+  reminderCampaignId BigInt?         @map("reminder_campaign_id") @db.UnsignedBigInt
+  status             OutboundStatus  @default(queued)
+  providerMessageId  String?         @map("provider_message_id") @db.VarChar(100)
+  errorMessage       String?         @map("error_message") @db.VarChar(500)
+  sentAt             DateTime?       @map("sent_at") @db.Timestamp(0)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  user             User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  template         MessageTemplate?  @relation(fields: [templateId], references: [id])
+  reminderCampaign ReminderCampaign? @relation(fields: [reminderCampaignId], references: [id], onDelete: SetNull)
+
+  @@index([userId, channel, purpose, createdAt], map: "idx_outbound_user_channel")
+  @@map("outbound_messages")
+}
+
+// ---------------------------------------------------------------------
+// 7. Perusahaan
+// ---------------------------------------------------------------------
+
+model Company {
+  id              BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  name            String        @db.VarChar(200)
+  industry        String?       @db.VarChar(100)
+  nib             String?       @unique @db.VarChar(30)
+  npwp            String?       @db.VarChar(30)
+  address         String?       @db.Text
+  city            String?       @db.VarChar(100)
+  province        String?       @db.VarChar(100)
+  website         String?       @db.VarChar(200)
+  logoPath        String?       @map("logo_path") @db.VarChar(255)
+  description     String?       @db.Text
+  status          CompanyStatus @default(draft)
+  rejectionReason String?       @map("rejection_reason") @db.VarChar(500)
+  verifiedById    BigInt?       @map("verified_by") @db.UnsignedBigInt
+  verifiedAt      DateTime?     @map("verified_at") @db.Timestamp(0)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamp(0)
+  deletedAt       DateTime?     @map("deleted_at") @db.Timestamp(0)
+
+  verifiedBy       User?                    @relation(fields: [verifiedById], references: [id])
+  members          CompanyUser[]
+  documents        CompanyDocument[]
+  verificationLogs CompanyVerificationLog[]
+  jobPostings      JobPosting[]
+  conversations    Conversation[]
+
+  @@index([status], map: "idx_company_status")
+  @@map("companies")
+}
+
+model CompanyUser {
+  companyId BigInt            @map("company_id") @db.UnsignedBigInt
+  userId    BigInt            @unique @map("user_id") @db.UnsignedBigInt // satu user employer = satu perusahaan
+  role      CompanyMemberRole @default(recruiter)
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamp(0)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, userId])
+  @@map("company_users")
+}
+
+model CompanyDocument {
+  id        BigInt              @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId BigInt              @map("company_id") @db.UnsignedBigInt
+  type      CompanyDocumentType
+  filePath  String              @map("file_path") @db.VarChar(255)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamp(0)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("company_documents")
+}
+
+model CompanyVerificationLog {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId  BigInt   @map("company_id") @db.UnsignedBigInt
+  fromStatus String?  @map("from_status") @db.VarChar(20)
+  toStatus   String   @map("to_status") @db.VarChar(20)
+  reason     String?  @db.VarChar(500)
+  actorId    BigInt?  @map("actor_id") @db.UnsignedBigInt
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamp(0)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actor   User?   @relation(fields: [actorId], references: [id])
+
+  @@map("company_verification_logs")
+}
+
+// ---------------------------------------------------------------------
+// 8. Lowongan, lamaran & ATS
+// ---------------------------------------------------------------------
+
+model JobPosting {
+  id               BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt           @map("company_id") @db.UnsignedBigInt
+  createdById      BigInt           @map("created_by") @db.UnsignedBigInt
+  title            String           @db.VarChar(200)
+  description      String           @db.Text
+  requirements     String?          @db.Text
+  employmentType   EmploymentType   @map("employment_type")
+  workMode         WorkMode         @default(onsite) @map("work_mode")
+  city             String?          @db.VarChar(100)
+  province         String?          @db.VarChar(100)
+  salaryMin        BigInt?          @map("salary_min") @db.UnsignedBigInt
+  salaryMax        BigInt?          @map("salary_max") @db.UnsignedBigInt
+  showSalary       Boolean          @default(true) @map("show_salary")
+  minGpa           Decimal?         @map("min_gpa") @db.Decimal(3, 2)
+  allStudyPrograms Boolean          @default(false) @map("all_study_programs")
+  quota            Int?             @db.UnsignedSmallInt
+  deadline         DateTime         @db.Date
+  status           JobStatus        @default(draft)
+  closedReason     JobClosedReason? @map("closed_reason")
+  publishedAt      DateTime?        @map("published_at") @db.Timestamp(0)
+  closedAt         DateTime?        @map("closed_at") @db.Timestamp(0)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamp(0)
+  deletedAt        DateTime?        @map("deleted_at") @db.Timestamp(0)
+
+  company       Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy     User                     @relation(fields: [createdById], references: [id])
+  studyPrograms JobPostingStudyProgram[]
+  skills        JobPostingSkill[]
+  invitations   JobInvitation[]
+  applications  JobApplication[]
+
+  @@index([status, deadline], map: "idx_job_status_deadline")
+  @@fulltext([title, description], map: "ft_job_search")
+  @@map("job_postings")
+}
+
+model JobPostingStudyProgram {
+  jobPostingId   BigInt @map("job_posting_id") @db.UnsignedBigInt
+  studyProgramId BigInt @map("study_program_id") @db.UnsignedBigInt
+
+  jobPosting   JobPosting   @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+  studyProgram StudyProgram @relation(fields: [studyProgramId], references: [id], onDelete: Cascade)
+
+  @@id([jobPostingId, studyProgramId])
+  @@map("job_posting_study_programs")
+}
+
+model JobPostingSkill {
+  jobPostingId BigInt @map("job_posting_id") @db.UnsignedBigInt
+  skillId      BigInt @map("skill_id") @db.UnsignedBigInt
+
+  jobPosting JobPosting @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+  skill      Skill      @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([jobPostingId, skillId])
+  @@map("job_posting_skills")
+}
+
+model JobInvitation {
+  id           BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
+  jobPostingId BigInt           @map("job_posting_id") @db.UnsignedBigInt
+  alumniId     BigInt           @map("alumni_id") @db.UnsignedBigInt
+  invitedById  BigInt           @map("invited_by") @db.UnsignedBigInt
+  message      String?          @db.Text
+  status       InvitationStatus @default(sent)
+  respondedAt  DateTime?        @map("responded_at") @db.Timestamp(0)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamp(0)
+
+  jobPosting   JobPosting       @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+  alumni       Alumni           @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  invitedBy    User             @relation(fields: [invitedById], references: [id])
+  applications JobApplication[]
+
+  @@unique([jobPostingId, alumniId], map: "uq_invitation")
+  @@map("job_invitations")
+}
+
+model JobApplication {
+  id                BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  jobPostingId      BigInt            @map("job_posting_id") @db.UnsignedBigInt
+  alumniId          BigInt            @map("alumni_id") @db.UnsignedBigInt
+  jobInvitationId   BigInt?           @map("job_invitation_id") @db.UnsignedBigInt
+  cvDocumentId      BigInt?           @map("cv_document_id") @db.UnsignedBigInt // snapshot dokumen saat melamar
+  coverLetter       String?           @map("cover_letter") @db.Text
+  status            ApplicationStatus @default(applied)
+  meetsRequirements Boolean           @default(true) @map("meets_requirements") // prodi & IPK cocok saat melamar
+  rejectionReason   String?           @map("rejection_reason") @db.VarChar(500) // terlihat alumni
+  internalNotes     String?           @map("internal_notes") @db.Text // hanya perusahaan
+  statusChangedAt   DateTime?         @map("status_changed_at") @db.Timestamp(0)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  jobPosting    JobPosting                 @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+  alumni        Alumni                     @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  jobInvitation JobInvitation?             @relation(fields: [jobInvitationId], references: [id], onDelete: SetNull)
+  cvDocument    AlumniDocument?            @relation(fields: [cvDocumentId], references: [id])
+  histories     ApplicationStatusHistory[]
+  interviews    InterviewSchedule[]
+  conversation  Conversation?
+  careerEntries CareerEntry[]
+
+  @@unique([jobPostingId, alumniId], map: "uq_application")
+  @@index([jobPostingId, status], map: "idx_application_status")
+  @@map("job_applications")
+}
+
+model ApplicationStatusHistory {
+  id               BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  jobApplicationId BigInt   @map("job_application_id") @db.UnsignedBigInt
+  fromStatus       String?  @map("from_status") @db.VarChar(20)
+  toStatus         String   @map("to_status") @db.VarChar(20)
+  changedById      BigInt?  @map("changed_by") @db.UnsignedBigInt
+  note             String?  @db.VarChar(500)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamp(0)
+
+  jobApplication JobApplication @relation(fields: [jobApplicationId], references: [id], onDelete: Cascade)
+  changedBy      User?          @relation(fields: [changedById], references: [id])
+
+  @@map("application_status_histories")
+}
+
+model InterviewSchedule {
+  id                 BigInt          @id @default(autoincrement()) @db.UnsignedBigInt
+  jobApplicationId   BigInt          @map("job_application_id") @db.UnsignedBigInt
+  scheduledAt        DateTime        @map("scheduled_at") @db.DateTime(0)
+  durationMinutes    Int             @default(60) @map("duration_minutes") @db.UnsignedSmallInt
+  mode               InterviewMode
+  location           String?         @db.VarChar(255) // alamat atau tautan meeting
+  notes              String?         @db.Text
+  status             InterviewStatus @default(proposed)
+  alumniResponseNote String?         @map("alumni_response_note") @db.VarChar(500)
+  createdById        BigInt          @map("created_by") @db.UnsignedBigInt
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  jobApplication JobApplication @relation(fields: [jobApplicationId], references: [id], onDelete: Cascade)
+  createdBy      User           @relation(fields: [createdById], references: [id])
+
+  @@map("interview_schedules")
+}
+
+// ---------------------------------------------------------------------
+// 9. Chat & notifikasi
+// ---------------------------------------------------------------------
+
+model Conversation {
+  id               BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId        BigInt             @map("company_id") @db.UnsignedBigInt
+  alumniId         BigInt             @map("alumni_id") @db.UnsignedBigInt
+  jobApplicationId BigInt?            @unique(map: "uq_conversation_application") @map("job_application_id") @db.UnsignedBigInt
+  openedReason     ConversationReason @map("opened_reason")
+  readOnlyAt       DateTime?          @map("read_only_at") @db.Timestamp(0) // 30 hari setelah lamaran final
+  lastMessageAt    DateTime?          @map("last_message_at") @db.Timestamp(0)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  company        Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  alumni         Alumni                @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  jobApplication JobApplication?       @relation(fields: [jobApplicationId], references: [id], onDelete: SetNull)
+  messages       ConversationMessage[]
+
+  @@index([companyId, alumniId], map: "idx_conversation_parties")
+  @@map("conversations")
+}
+
+model ConversationMessage {
+  id             BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  conversationId BigInt    @map("conversation_id") @db.UnsignedBigInt
+  senderUserId   BigInt    @map("sender_user_id") @db.UnsignedBigInt
+  body           String?   @db.Text
+  attachmentPath String?   @map("attachment_path") @db.VarChar(255)
+  readAt         DateTime? @map("read_at") @db.Timestamp(0)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+
+  conversation Conversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User            @relation(fields: [senderUserId], references: [id])
+  reports      MessageReport[]
+
+  @@index([conversationId, createdAt], map: "idx_messages_conversation")
+  @@map("conversation_messages")
+}
+
+model MessageReport {
+  id                    BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  conversationMessageId BigInt       @map("conversation_message_id") @db.UnsignedBigInt
+  reportedById          BigInt       @map("reported_by") @db.UnsignedBigInt
+  reason                String       @db.VarChar(500)
+  status                ReportStatus @default(open)
+  reviewedById          BigInt?      @map("reviewed_by") @db.UnsignedBigInt
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  message    ConversationMessage @relation(fields: [conversationMessageId], references: [id], onDelete: Cascade)
+  reportedBy User                @relation("MessageReportReporter", fields: [reportedById], references: [id])
+  reviewedBy User?               @relation("MessageReportReviewer", fields: [reviewedById], references: [id])
+
+  @@map("message_reports")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    BigInt    @map("user_id") @db.UnsignedBigInt
+  type      String    @db.VarChar(100) // 'application.status_changed', 'tracer.completed'
+  title     String    @db.VarChar(200)
+  body      String?   @db.VarChar(500)
+  data      Json? // {applicationId, url, ...}
+  readAt    DateTime? @map("read_at") @db.Timestamp(0)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt], map: "idx_notifications_user")
+  @@map("notifications")
+}
+
+// ---------------------------------------------------------------------
+// 10. Ekspor, pengaturan & audit
+// ---------------------------------------------------------------------
+
+model KemdiktiExportMapping {
+  id              BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
+  templateVersion String           @map("template_version") @db.VarChar(20) // mis. '2026.1'
+  columnOrder     Int              @map("column_order") @db.UnsignedSmallInt
+  columnHeader    String           @map("column_header") @db.VarChar(100) // persis seperti template resmi
+  sourceType      ExportSourceType @map("source_type")
+  sourceKey       String?          @map("source_key") @db.VarChar(100) // 'nim', 'f8', 'waitingMonths'
+  valueMap        Json?            @map("value_map") // konversi nilai internal → kode Kemdikti
+  isRequired      Boolean          @default(false) @map("is_required")
+  isActiveVersion Boolean          @default(false) @map("is_active_version")
+
+  @@unique([templateVersion, columnOrder], map: "uq_mapping")
+  @@map("kemdikti_export_mappings")
+}
+
+model ExportJob {
+  id              BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  requestedById   BigInt       @map("requested_by") @db.UnsignedBigInt
+  type            ExportType
+  templateVersion String?      @map("template_version") @db.VarChar(20)
+  filters         Json? // periode, prodi, tahun lulus
+  format          ExportFormat @default(xlsx)
+  status          ExportStatus @default(queued)
+  rowCount        Int?         @map("row_count") @db.UnsignedInt
+  warningCount    Int?         @map("warning_count") @db.UnsignedInt
+  filePath        String?      @map("file_path") @db.VarChar(255)
+  expiresAt       DateTime?    @map("expires_at") @db.Timestamp(0)
+  errorMessage    String?      @map("error_message") @db.Text
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  requestedBy User @relation(fields: [requestedById], references: [id])
+
+  @@map("export_jobs")
+}
+
+model Setting {
+  key         String   @id @db.VarChar(100) // 'iku.waiting_months_max', 'iku.ump_multiplier'
+  value       Json
+  updatedById BigInt?  @map("updated_by") @db.UnsignedBigInt
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  updatedBy User? @relation(fields: [updatedById], references: [id])
+
+  @@map("settings")
+}
+
+model AuditLog {
+  id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  userId      BigInt?  @map("user_id") @db.UnsignedBigInt
+  action      String   @db.VarChar(100) // 'alumni.import', 'company.approve'
+  subjectType String?  @map("subject_type") @db.VarChar(100)
+  subjectId   BigInt?  @map("subject_id") @db.UnsignedBigInt
+  oldValues   Json?    @map("old_values")
+  newValues   Json?    @map("new_values")
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  userAgent   String?  @map("user_agent") @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamp(0)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([subjectType, subjectId], map: "idx_audit_subject")
+  @@index([userId, createdAt], map: "idx_audit_user_time")
+  @@map("audit_logs")
+}

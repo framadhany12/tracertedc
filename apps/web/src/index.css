@@ -1,0 +1,191 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Aksen biru TEDC (#0C8ECA). brand murni 3.7:1 di atas putih: hanya untuk fill/garis;
+ * teks & tombol memakai brand-strong (5.5:1) atau brand-deep (7.6:1).
+ * Permukaan berlapis mengikuti referensi/*.html: page < sidebar/panel < panel-raised.
+ * Tema dipasang lewat data-theme di <html> (lib/theme.tsx + skrip di index.html).
+ */
+:root {
+  --page: 245 246 248;
+  --sidebar: 255 255 255;
+  --panel: 255 255 255;
+  --panel-raised: 248 249 251;
+  --canvas: 255 255 255;
+  --surface: 241 243 246;
+  --surface-soft: 248 249 251;
+  --hairline: 226 230 235;
+  --hairline-soft: 236 239 243;
+  --control: 138 147 160;
+  --ink: 12 22 34;
+  --charcoal: 43 52 64;
+  --slate: 72 82 96;
+  --steel: 90 100 114;
+  --muted: 150 158 170;
+  --primary: 10 111 163;
+  --on-primary: 255 255 255;
+  --brand: 12 142 202;
+  --brand-strong: 10 111 163;
+  --on-brand: 255 255 255;
+  --brand-deep: 7 89 133;
+  --brand-soft: 230 244 251;
+  --error: 200 38 27;
+  --error-soft: 253 236 234;
+  --warn: 154 91 0;
+  --warn-soft: 254 244 226;
+  --tag: 47 99 184;
+  --tag-soft: 232 239 250;
+  --chart-1: 7 89 133;
+  --chart-2: 12 142 202;
+  --chart-3: 47 99 184;
+  --chart-4: 154 91 0;
+  --chart-5: 138 147 160;
+  color-scheme: light;
+}
+
+/* Netral zinc dari referensi; aksen biru dicerahkan supaya teks biru tetap ≥ 4.5:1 di panel gelap. */
+:root[data-theme='dark'] {
+  --page: 9 9 11;
+  --sidebar: 12 12 14;
+  --panel: 24 24 27;
+  --panel-raised: 34 34 37;
+  --canvas: 17 17 19;
+  --surface: 42 42 46;
+  --surface-soft: 30 30 33;
+  --hairline: 43 43 48;
+  --hairline-soft: 34 34 38;
+  --control: 113 113 122;
+  --ink: 244 244 245;
+  --charcoal: 212 212 216;
+  --slate: 180 180 188;
+  --steel: 161 161 170;
+  --muted: 113 113 122;
+  --primary: 92 192 240;
+  --on-primary: 9 9 11;
+  --brand: 92 192 240;
+  --brand-strong: 92 192 240;
+  --on-brand: 9 9 11;
+  --brand-deep: 125 205 243;
+  --brand-soft: 12 38 54;
+  --error: 255 107 94;
+  --error-soft: 46 20 20;
+  --warn: 240 181 74;
+  --warn-soft: 44 32 12;
+  --tag: 127 168 240;
+  --tag-soft: 24 32 50;
+  --chart-1: 92 192 240;
+  --chart-2: 45 120 170;
+  --chart-3: 200 228 248;
+  --chart-4: 240 181 74;
+  --chart-5: 113 113 122;
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-page text-charcoal font-sans text-body-md antialiased;
+  }
+  h1, h2, h3, h4, h5 {
+    @apply text-ink;
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--brand-deep));
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .eyebrow {
+    @apply text-micro uppercase text-steel;
+  }
+  /* Langit biru: hanya di halaman publik (beranda & masuk), permukaan lain datar. */
+  .hero-sky {
+    background: linear-gradient(180deg, #d9eefa 0%, #f5f9fc 70%, #ffffff 100%);
+  }
+  :root[data-theme='dark'] .hero-sky {
+    background: linear-gradient(180deg, #0b2a3a 0%, #09090b 75%);
+  }
+  /* Tabel data: padding & header seragam di semua halaman; perataan kolom (text-right) tetap dari markup. */
+  .data-table {
+    @apply w-full border-collapse text-left text-body-sm;
+  }
+  .data-table thead th {
+    @apply whitespace-nowrap border-b border-hairline bg-surface-soft px-4 py-2.5 text-caption font-medium text-steel;
+  }
+  .data-table tbody th,
+  .data-table tbody td,
+  .data-table tfoot th,
+  .data-table tfoot td {
+    @apply px-4 py-3 align-middle;
+  }
+  .data-table tbody tr + tr {
+    @apply border-t border-hairline-soft;
+  }
+  .data-table tbody tr {
+    @apply transition-colors hover:bg-surface-soft;
+  }
+  .data-table tfoot tr {
+    @apply border-t border-hairline bg-surface-soft font-medium text-ink;
+  }
+  .data-table :is(th, td):first-child {
+    @apply pl-5;
+  }
+  .data-table :is(th, td):last-child {
+    @apply pr-5;
+  }
+  /* Nama di kolom pertama tidak dipadatkan; kolom aksi & tombol tidak terlipat. */
+  .data-table tbody th[scope='row'] {
+    min-width: 13rem;
+  }
+  .data-table tbody td:last-child,
+  .data-table button,
+  .data-table a {
+    white-space: nowrap;
+  }
+  /* Input file seragam dengan kontrol lain: tombol "pilih file" menyatu di sisi kiri kotak. */
+  .file-input {
+    @apply block w-full cursor-pointer rounded-md border border-hairline bg-canvas text-body-sm text-charcoal shadow-subtle transition-colors hover:border-control focus:border-brand-strong focus:outline-none focus:ring-4 focus:ring-brand/20;
+  }
+  .file-input::file-selector-button {
+    @apply mr-3 min-h-11 cursor-pointer border-0 border-r border-hairline bg-surface px-4 font-medium text-ink lg:min-h-10;
+  }
+  /* Panah select seragam di kedua tema (warna netral tengah, kontras cukup di terang & gelap). */
+  .select-chevron {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%238a93a0' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1.1rem;
+  }
+  /* Muncul saat masuk viewport; kelas .is-visible dipasang IntersectionObserver di useReveal. */
+  .reveal {
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity 500ms ease-out, transform 500ms ease-out;
+  }
+  .reveal.is-visible {
+    opacity: 1;
+    transform: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
