@@ -183,7 +183,7 @@ const TREND_SERIES = [
 ];
 
 /**
- * Tren per tahun lulus: area untuk "sudah mengisi", garis putus untuk "alumni terdata".
+ * Tren per tahun lulus: batang bertangkai untuk "sudah mengisi", garis putus untuk "alumni terdata" sebagai acuan.
  * Kursor atau tombol panah (setelah grafik difokus) memilih tahun; tooltip menampilkan angka dan tingkat respons.
  */
 export function TrendChart({ data }: { data: TrendPoint[] }) {
@@ -206,7 +206,6 @@ export function TrendChart({ data }: { data: TrendPoint[] }) {
   if (!data.length) return <p className="text-body-sm text-steel">Belum ada data alumni.</p>;
   const { top, x, y } = geo;
   const line = (k: 'alumni' | 'respondents') => data.map((d, i) => `${i ? 'L' : 'M'}${x(i)},${y(d[k])}`).join(' ');
-  const area = `${line('respondents')} L${x(data.length - 1)},${y(0)} L${x(0)},${y(0)} Z`;
   const ticks = [0, top / 2, top];
   const pick = (clientX: number, rect: DOMRect) => {
     const px = ((clientX - rect.left) / rect.width) * W;
@@ -274,17 +273,16 @@ export function TrendChart({ data }: { data: TrendPoint[] }) {
             </text>
           ))}
           <g className={cx('transition-opacity duration-700 motion-reduce:transition-none', visible ? 'opacity-100' : 'opacity-0')}>
-            {!off.has('respondents') && (
-              <>
-                <path d={area} className="fill-current text-brand" opacity={0.15} />
-                <path d={line('respondents')} fill="none" strokeWidth="2.5" strokeLinejoin="round" className="stroke-current text-brand" />
-              </>
-            )}
             {!off.has('alumni') && <path d={line('alumni')} fill="none" strokeWidth="2" strokeDasharray="6 5" className="stroke-current text-chart-5" />}
             {data.map((d, i) => (
               <g key={d.year}>
                 {!off.has('alumni') && <circle cx={x(i)} cy={y(d.alumni)} r={idx === i ? 5 : 3} className="fill-current text-chart-5" />}
-                {!off.has('respondents') && <circle cx={x(i)} cy={y(d.respondents)} r={idx === i ? 6 : 3.5} className="fill-current text-brand" />}
+                {!off.has('respondents') && (
+                  <>
+                    <line x1={x(i)} x2={x(i)} y1={y(0)} y2={y(d.respondents)} strokeWidth="3" strokeLinecap="round" className={cx('stroke-current text-brand', idx !== null && idx !== i && 'opacity-40')} />
+                    <circle cx={x(i)} cy={y(d.respondents)} r={idx === i ? 7 : 5} className="fill-current text-brand" />
+                  </>
+                )}
               </g>
             ))}
           </g>

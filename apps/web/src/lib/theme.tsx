@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { DEFAULT_MODE, parseStoredMode, type ThemeMode } from './themeMode';
 
-export type ThemeMode = 'system' | 'light' | 'dark';
+export type { ThemeMode } from './themeMode';
 const KEY = 'tracer-theme';
 
 const media = () => window.matchMedia('(prefers-color-scheme: dark)');
@@ -8,10 +9,9 @@ const resolve = (mode: ThemeMode) => (mode === 'system' ? (media().matches ? 'da
 
 function readMode(): ThemeMode {
   try {
-    const saved = localStorage.getItem(KEY);
-    return saved === 'light' || saved === 'dark' ? saved : 'system';
+    return parseStoredMode(localStorage.getItem(KEY));
   } catch {
-    return 'system';
+    return DEFAULT_MODE;
   }
 }
 
@@ -37,8 +37,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setMode = useCallback((m: ThemeMode) => {
     setModeState(m);
     try {
-      if (m === 'system') localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, m);
+      // Semua pilihan disimpan eksplisit: kunci kosong berarti bawaan (gelap), jadi "sistem" tidak boleh dihapus.
+      localStorage.setItem(KEY, m);
     } catch {
       // Penyimpanan diblokir (mode privat): tema tetap berlaku untuk sesi ini.
     }

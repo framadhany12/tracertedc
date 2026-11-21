@@ -1,0 +1,115 @@
+import type { MeResponse } from '@tracer/shared';
+import type { IconName } from './icons';
+
+export interface NavItem {
+  to: string;
+  label: string;
+  icon: IconName;
+  locked?: boolean;
+  badge?: 'notifications' | 'messages';
+}
+
+export type NavGroup = { title: string; items: NavItem[] };
+
+export function navFor(user: MeResponse): NavGroup[] {
+  const account: NavGroup = { title: 'Akun', items: [{ to: '/notifikasi', label: 'Notifikasi', icon: 'bell', badge: 'notifications' }] };
+  if (user.twoFactorSetupRequired || user.mustChangePassword) return [{ title: 'Akun', items: [{ to: '/keamanan', label: 'Keamanan akun', icon: 'lock' }] }];
+
+  if (user.role === 'alumni') {
+    const locked = !user.tracerCompleted;
+    return [
+      {
+        title: 'Kewajiban',
+        items: [
+          { to: '/beranda', label: 'Beranda', icon: 'home' },
+          { to: '/tracer', label: 'Tracer study', icon: 'clipboard' },
+        ],
+      },
+      {
+        title: 'Karier',
+        items: [
+          { to: '/lowongan', label: 'Lowongan', icon: 'briefcase', locked },
+          { to: '/undangan', label: 'Undangan perusahaan', icon: 'inbox', locked },
+          { to: '/lamaran', label: 'Lamaran saya', icon: 'send', locked },
+          { to: '/pesan', label: 'Pesan', icon: 'chat', badge: 'messages' },
+          { to: '/karier', label: 'Riwayat karier', icon: 'timeline' },
+          { to: '/profil', label: 'Profil & dokumen', icon: 'user' },
+        ],
+      },
+      { ...account, items: [...account.items, { to: '/privasi', label: 'Privasi data', icon: 'shield' }] },
+    ];
+  }
+  if (user.role === 'employer') {
+    const locked = user.companyStatus !== 'approved';
+    return [
+      { title: 'Perusahaan', items: [{ to: '/perusahaan', label: 'Profil & verifikasi', icon: 'building' }] },
+      {
+        title: 'Rekrutmen',
+        items: [
+          { to: '/rekrutmen', label: 'Lowongan & pelamar', icon: 'briefcase', locked },
+          { to: '/rekrutmen/talenta', label: 'Cari talenta', icon: 'users', locked },
+          { to: '/pesan', label: 'Pesan', icon: 'chat', badge: 'messages' },
+        ],
+      },
+      account,
+    ];
+  }
+
+  const univ = user.adminScope === 'universitas';
+  const groups: NavGroup[] = [
+    {
+      title: 'Tracer study',
+      items: [
+        { to: '/admin/statistik', label: 'Dasbor statistik', icon: 'chart' },
+        { to: '/admin/monitoring', label: 'Monitoring pengisian', icon: 'activity' },
+        ...(univ
+          ? [
+              { to: '/admin/periode', label: 'Periode', icon: 'calendar' as const },
+              { to: '/admin/kuesioner', label: 'Kuesioner', icon: 'list' as const },
+            ]
+          : []),
+        { to: '/admin/ekspor', label: 'Ekspor data', icon: 'download' },
+      ],
+    },
+    {
+      title: 'Alumni',
+      items: [
+        { to: '/admin/alumni', label: 'Data & akun alumni', icon: 'database' },
+        { to: '/admin/impor', label: 'Impor data', icon: 'upload' },
+      ],
+    },
+    ...(univ
+      ? [
+          {
+            title: 'Mitra',
+            items: [
+              { to: '/admin/perusahaan', label: 'Verifikasi perusahaan', icon: 'check' as const },
+              { to: '/admin/laporan-pesan', label: 'Laporan pesan', icon: 'flag' as const },
+            ],
+          },
+        ]
+      : []),
+  ];
+  if (user.role === 'super_admin') {
+    groups.push({
+      title: 'Sistem',
+      items: [
+        { to: '/super/dasbor', label: 'Kesehatan sistem', icon: 'server' },
+        { to: '/super/jurusan', label: 'Jurusan', icon: 'building' },
+        { to: '/super/master', label: 'Master data', icon: 'sliders' },
+        { to: '/super/admin', label: 'Admin & cakupan', icon: 'key' },
+        { to: '/super/pengaturan', label: 'Pengaturan & template', icon: 'settings' },
+        { to: '/super/pemetaan-ekspor', label: 'Pemetaan ekspor', icon: 'map' },
+        { to: '/super/audit', label: 'Log audit', icon: 'scroll' },
+      ],
+    });
+  }
+  return [...groups, { ...account, items: [...account.items, { to: '/keamanan', label: 'Keamanan akun', icon: 'lock' }] }];
+}
+
+export const roleLabel: Record<MeResponse['role'], string> = {
+  super_admin: 'Super Admin',
+  admin_tracer: 'Admin Tracer',
+  alumni: 'Alumni',
+  employer: 'Perusahaan',
+};

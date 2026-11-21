@@ -182,7 +182,7 @@ function TracerForm({ data }: { data: TracerCurrent }) {
               >
                 <span>{s.title}</span>
                 {progress[i].complete ? (
-                  <span className="text-caption font-semibold text-brand-deep">Lengkap</span>
+                  <span className="text-caption font-semibold text-success">Lengkap</span>
                 ) : (
                   <span className="text-caption text-steel">
                     {progress[i].answered}/{progress[i].required}

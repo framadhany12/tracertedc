@@ -4,8 +4,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { BarList, ChartCard, DonutChart, TrendChart } from '../../components/stats/Charts';
 import { ProgressSection, YearSelect, yearText } from '../../components/stats/ProgressSection';
 import { CountStat } from '../../components/stats/StatParts';
-import { cx, ErrorState, Loading, PageHeader } from '../../components/ui';
+import { cx, ErrorState, Loading, PageHeader, pillClass } from '../../components/ui';
 import { get } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { greetingFor, todayLabel } from '../../lib/dayLabel';
 import { activityLabel, applicationStatusLabel } from '../../lib/labels';
 import type { StatsDashboard } from '../../lib/types';
 
@@ -42,10 +44,7 @@ function Tabs({ value, onChange }: { value: Tab; onChange: (t: Tab) => void }) {
           tabIndex={value === t.id ? 0 : -1}
           onClick={() => onChange(t.id)}
           onKeyDown={(e) => onKey(e, i)}
-          className={cx(
-            'min-h-11 whitespace-nowrap rounded-full px-4 text-body-sm font-medium transition-colors lg:min-h-9',
-            value === t.id ? 'bg-brand-soft text-brand-deep' : 'text-steel hover:text-ink',
-          )}
+          className={cx('min-h-11 whitespace-nowrap px-4 text-body-sm font-medium transition-colors lg:min-h-9', pillClass(value === t.id))}
         >
           {t.label}
         </button>
@@ -63,6 +62,8 @@ function Panel({ id, children }: { id: Tab; children: ReactNode }) {
 }
 
 export function StatisticsPage() {
+  const { user } = useAuth();
+  const now = new Date();
   const [params, setParams] = useSearchParams();
   const tahun = params.get('tahun') ?? 'semua';
   const tab = (TABS.some((t) => t.id === params.get('bagian')) ? params.get('bagian') : 'ringkasan') as Tab;
@@ -84,13 +85,13 @@ export function StatisticsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Dasbor"
-        title="Statistik tracer study"
+        eyebrow={todayLabel(now)}
+        title={`${greetingFor(now)}, ${user?.name ?? ''}`.replace(/,\s*$/, '')}
         actions={d && <YearSelect years={d.years} value={d.year} onChange={(v) => setParam('tahun', v, 'semua')} />}
       >
         {limited
-          ? `Hanya program studi dalam cakupan akun Anda, ${yearText(d?.year ?? null)}.`
-          : `Seluruh alumni Politeknik TEDC, ${yearText(d?.year ?? null)}. Angka diperbarui paling lambat 1 menit.`}
+          ? `Statistik tracer study, hanya program studi dalam cakupan akun Anda, ${yearText(d?.year ?? null)}.`
+          : `Statistik tracer study seluruh alumni Politeknik TEDC, ${yearText(d?.year ?? null)}. Angka diperbarui paling lambat 1 menit.`}
       </PageHeader>
 
       {q.isPending ? (
@@ -103,7 +104,7 @@ export function StatisticsPage() {
             <h2 id="ringkasan-angka" className="sr-only">Angka utama</h2>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
               <CountStat variant="tile" value={d.totals.alumni} label="Alumni terdata" hint={`${d.totals.studyPrograms} program studi`} />
-              <CountStat variant="tile" value={d.totals.respondents} label="Sudah mengisi" tone="brand" hint={d.totals.responseRate === null ? undefined : `${fmtRate(d.totals.responseRate)} dari alumni`} />
+              <CountStat variant="focus" value={d.totals.respondents} label="Sudah mengisi" hint={d.totals.responseRate === null ? undefined : `${fmtRate(d.totals.responseRate)} dari alumni`} />
               <CountStat variant="tile" value={d.outcomes.workingRate} suffix="%" label="Bekerja atau wiraswasta" hint="Dari kegiatan yang diketahui" />
               <CountStat variant="tile" value={d.outcomes.ikuRate} suffix="%" label="Capaian IKU 1" hint="Dari responden" />
               <CountStat variant="tile" value={d.outcomes.avgWaitingMonths} suffix=" bln" label="Rata masa tunggu" hint="Kerja pertama" />

@@ -3,7 +3,12 @@
 @tailwind utilities;
 
 /*
- * Aksen biru TEDC (#0C8ECA). brand murni 3.7:1 di atas putih: hanya untuk fill/garis;
+ * Dua lapisan aksen. Halaman publik memakai biru TEDC (#0C8ECA) dari :root. Area masuk
+ * (pembungkus .app-theme di AppShell) menimpa --brand*, --primary dan --chart-* dengan oranye
+ * dasbor, jadi komponen yang sama tampil biru di publik dan oranye di dalam aplikasi.
+ * Status selesai/sukses memakai --success (hijau), bukan aksen. scripts/check-contrast.mjs
+ * memeriksa pasangan warna kedua lapisan di kedua tema (npm run check:contrast).
+ * brand murni 3.7:1 di atas putih: hanya untuk fill/garis;
  * teks & tombol memakai brand-strong (5.5:1) atau brand-deep (7.6:1).
  * Permukaan berlapis mengikuti referensi/*.html: page < sidebar/panel < panel-raised.
  * Tema dipasang lewat data-theme di <html> (lib/theme.tsx + skrip di index.html).
@@ -35,6 +40,8 @@
   --error-soft: 253 236 234;
   --warn: 154 91 0;
   --warn-soft: 254 244 226;
+  --success: 21 128 61;
+  --success-soft: 220 252 231;
   --tag: 47 99 184;
   --tag-soft: 232 239 250;
   --chart-1: 7 89 133;
@@ -73,6 +80,8 @@
   --error-soft: 46 20 20;
   --warn: 240 181 74;
   --warn-soft: 44 32 12;
+  --success: 74 222 128;
+  --success-soft: 14 40 24;
   --tag: 127 168 240;
   --tag-soft: 24 32 50;
   --chart-1: 92 192 240;
@@ -81,6 +90,37 @@
   --chart-4: 240 181 74;
   --chart-5: 113 113 122;
   color-scheme: dark;
+}
+
+/* Oranye dasbor, hanya di dalam area masuk. Nilai diputuskan oleh npm run check:contrast. */
+.app-theme {
+  --primary: 194 65 12;
+  --on-primary: 255 255 255;
+  --brand: 234 88 12;
+  --brand-strong: 194 65 12;
+  --on-brand: 255 255 255;
+  --brand-deep: 154 52 18;
+  --brand-soft: 255 237 213;
+  --chart-1: 234 88 12;
+  --chart-2: 47 99 184;
+  --chart-3: 138 147 160;
+  --chart-4: 154 91 0;
+  --chart-5: 90 100 114;
+}
+
+:root[data-theme='dark'] .app-theme {
+  --primary: 255 122 69;
+  --on-primary: 24 12 6;
+  --brand: 255 90 31;
+  --brand-strong: 255 122 69;
+  --on-brand: 24 12 6;
+  --brand-deep: 255 160 120;
+  --brand-soft: 58 28 16;
+  --chart-1: 255 90 31;
+  --chart-2: 127 168 240;
+  --chart-3: 161 161 170;
+  --chart-4: 240 181 74;
+  --chart-5: 113 113 122;
 }
 
 @layer base {

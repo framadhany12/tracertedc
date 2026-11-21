@@ -4,6 +4,7 @@ import { CountStat } from '../../components/stats/StatParts';
 import { ButtonLink, Card, ErrorState, Loading, Notice, PageHeader } from '../../components/ui';
 import { get } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { greetingFor } from '../../lib/dayLabel';
 import { formatDate, formatDateTime } from '../../lib/format';
 import type { AlumniApplication, AlumniProfile, TracerCurrent } from '../../lib/types';
 
@@ -31,29 +32,30 @@ export function HomePage() {
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0">
-        <PageHeader eyebrow={`${p.studyProgram.level} ${p.studyProgram.name} · lulus ${formatDate(p.graduationDate)}`} title={`Halo, ${p.name}`} />
+        <PageHeader eyebrow={`${p.studyProgram.level} ${p.studyProgram.name} · lulus ${formatDate(p.graduationDate)}`} title={`${greetingFor(new Date())}, ${p.name}`} />
 
         {pending && t.period && t.response ? (
-          <Card className="border-primary">
+          // Satu-satunya tindakan yang diharapkan dari alumni di halaman ini, jadi satu-satunya isian oranye.
+          <section className="rounded-xl bg-brand-strong p-5 text-on-brand sm:p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-h5">{t.period.name}</h2>
+                  <h2 className="text-h5 text-on-brand">{t.period.name}</h2>
                   <TracerBadge status={t.response.status} />
                 </div>
-                <p className="mt-2 text-body-md text-charcoal">
+                <p className="mt-2 text-body-md">
                   {t.response.status === 'belum_mengisi'
                     ? 'Jawaban tersimpan otomatis, jadi Anda bisa berhenti dan lanjut kapan saja selama periode masih dibuka.'
                     : `Terakhir tersimpan ${formatDateTime(t.response.lastSavedAt)}. Lanjutkan dari bagian terakhir.`}
                 </p>
-                <p className="mt-2 text-body-sm text-steel">Batas pengisian {formatDate(t.period.endsAt)}.</p>
-                {!t.portalOpen && <p className="mt-1 text-body-sm text-steel">Lowongan dan lamaran terbuka setelah kuesioner ini terkirim.</p>}
+                <p className="mt-2 text-body-sm">Batas pengisian {formatDate(t.period.endsAt)}.</p>
+                {!t.portalOpen && <p className="mt-1 text-body-sm">Lowongan dan lamaran terbuka setelah kuesioner ini terkirim.</p>}
               </div>
-              <ButtonLink to="/tracer" className="shrink-0">
+              <ButtonLink to="/tracer" variant="secondary" className="shrink-0">
                 {t.response.status === 'belum_mengisi' ? 'Mulai mengisi' : 'Lanjutkan mengisi'}
               </ButtonLink>
             </div>
-          </Card>
+          </section>
         ) : (
           <Notice tone="success" title="Tracer study sudah selesai" action={<ButtonLink to="/lowongan" variant="accent">Lihat lowongan</ButtonLink>}>
             Terima kasih. Lamar ke perusahaan mitra yang sudah diverifikasi kampus.

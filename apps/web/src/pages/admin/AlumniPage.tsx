@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Badge, Button, Checkbox, EmptyState, ErrorState, Field, Input, Loading, Modal, Mono, Notice, PageHeader, SearchInput, Select } from '../../components/ui';
 import { get, post } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
@@ -50,7 +51,13 @@ const accountBadge = (a: AlumniRow) =>
 
 export function AlumniPage() {
   const queryClient = useQueryClient();
-  const [filters, setFilters] = useState({ q: '', studyProgramId: '', graduationYear: '', account: '', contactMissing: false, page: 1 });
+  const [searchParams] = useSearchParams();
+  const urlQuery = searchParams.get('q');
+  const [filters, setFilters] = useState({ q: urlQuery ?? '', studyProgramId: '', graduationYear: '', account: '', contactMissing: false, page: 1 });
+  // Pencarian topbar membuka halaman ini dengan ?q=; sinkronkan juga saat halaman sudah terbuka.
+  useEffect(() => {
+    if (urlQuery !== null) setFilters((f) => ({ ...f, q: urlQuery, page: 1 }));
+  }, [urlQuery]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [channels, setChannels] = useState<('email' | 'whatsapp')[]>(['email', 'whatsapp']);
   const programs = useQuery({ queryKey: ['study-programs'], queryFn: () => get<StudyProgramRef[]>('/master/study-programs') });

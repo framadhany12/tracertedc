@@ -2,6 +2,7 @@ import type { SVGProps } from 'react';
 
 /** Ikon garis 24px. Selalu dekoratif: label teks ada di sebelahnya atau di aria-label tombolnya. */
 const PATHS = {
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   clipboard: 'M9 4h6v3H9zM7 5H5v16h14V5h-2M8.5 12l2 2 4-4M8 17h8',
   briefcase: 'M3 8h18v12H3zM8 8V5h8v3M3 13h18',

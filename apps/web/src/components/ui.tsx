@@ -7,13 +7,18 @@ export const cx = (...parts: (string | false | null | undefined)[]) => parts.fil
 
 type Variant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger';
 
+// Pil penuh hanya di halaman publik; di dalam area masuk (.app-theme) tombol memakai radius sedang, pil dikhususkan untuk tab dan filter.
 const variantClass: Record<Variant, string> = {
-  primary: 'bg-primary text-on-primary active:opacity-80 rounded-full',
-  accent: 'bg-brand-strong text-on-brand active:opacity-90 rounded-full',
-  secondary: 'border border-hairline text-ink bg-panel hover:bg-surface active:bg-surface rounded-full',
+  primary: 'bg-primary text-on-primary active:opacity-80 rounded-full [.app-theme_&]:rounded-md',
+  accent: 'bg-brand-strong text-on-brand active:opacity-90 rounded-full [.app-theme_&]:rounded-md',
+  secondary: 'border border-hairline text-ink bg-panel hover:bg-surface active:bg-surface rounded-full [.app-theme_&]:rounded-md',
   ghost: 'text-ink active:bg-surface rounded-md hover:bg-surface',
-  danger: 'border border-error text-error bg-panel active:bg-error-soft rounded-full',
+  danger: 'border border-error text-error bg-panel active:bg-error-soft rounded-full [.app-theme_&]:rounded-md',
 };
+
+/** Tab dan filter berbentuk pil; aktif = isian aksen. Chip hitungan di dalamnya memakai pillCountClass. */
+export const pillClass = (active: boolean) => cx('rounded-full', active ? 'bg-brand-strong font-medium text-on-brand' : 'text-steel hover:bg-surface hover:text-ink');
+export const pillCountClass = (active: boolean) => (active ? 'bg-on-brand text-brand-strong' : 'bg-surface text-steel');
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
@@ -139,7 +144,7 @@ type Tone = 'neutral' | 'success' | 'warn' | 'error' | 'info';
 
 const toneClass: Record<Tone, string> = {
   neutral: 'bg-surface text-slate',
-  success: 'bg-brand-soft text-brand-deep',
+  success: 'bg-success-soft text-success',
   warn: 'bg-warn-soft text-warn',
   error: 'bg-error-soft text-error',
   info: 'bg-tag-soft text-tag',
@@ -198,7 +203,7 @@ export function PageHeader({ eyebrow, title, children, actions }: { eyebrow?: st
     <header className="mb-6 flex flex-col gap-4 sm:mb-8 md:flex-row md:items-end md:justify-between">
       <div>
         {eyebrow && <p className="mb-1.5 text-body-sm font-medium text-brand-strong">{eyebrow}</p>}
-        <h1 className="text-[26px] font-bold leading-tight tracking-[-0.5px] sm:text-[30px]">{title}</h1>
+        <h1 className="text-[26px] font-bold leading-tight tracking-[-0.5px] sm:text-[30px] [.app-theme_&]:text-[26px] sm:[.app-theme_&]:text-[34px]">{title}</h1>
         {children && <div className="mt-2 max-w-prose text-body-md text-steel">{children}</div>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

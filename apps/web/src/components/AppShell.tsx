@@ -4,124 +4,14 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { get } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { todayLabel } from '../lib/dayLabel';
 import { useRealtime } from '../lib/realtime';
 import { Brand } from './Brand';
-import { Icon, IconName } from './icons';
+import { Icon } from './icons';
+import { navFor, roleLabel } from './nav';
+import { canSearch, SearchPalette, SearchTrigger } from './search/SearchPalette';
 import { ThemeToggle } from './ThemeToggle';
 import { cx } from './ui';
-
-interface NavItem {
-  to: string;
-  label: string;
-  icon: IconName;
-  locked?: boolean;
-  badge?: 'notifications' | 'messages';
-}
-
-type NavGroup = { title: string; items: NavItem[] };
-
-function navFor(user: MeResponse): NavGroup[] {
-  const account: NavGroup = { title: 'Akun', items: [{ to: '/notifikasi', label: 'Notifikasi', icon: 'bell', badge: 'notifications' }] };
-  if (user.twoFactorSetupRequired || user.mustChangePassword) return [{ title: 'Akun', items: [{ to: '/keamanan', label: 'Keamanan akun', icon: 'lock' }] }];
-
-  if (user.role === 'alumni') {
-    const locked = !user.tracerCompleted;
-    return [
-      {
-        title: 'Kewajiban',
-        items: [
-          { to: '/beranda', label: 'Beranda', icon: 'home' },
-          { to: '/tracer', label: 'Tracer study', icon: 'clipboard' },
-        ],
-      },
-      {
-        title: 'Karier',
-        items: [
-          { to: '/lowongan', label: 'Lowongan', icon: 'briefcase', locked },
-          { to: '/undangan', label: 'Undangan perusahaan', icon: 'inbox', locked },
-          { to: '/lamaran', label: 'Lamaran saya', icon: 'send', locked },
-          { to: '/pesan', label: 'Pesan', icon: 'chat', badge: 'messages' },
-          { to: '/karier', label: 'Riwayat karier', icon: 'timeline' },
-          { to: '/profil', label: 'Profil & dokumen', icon: 'user' },
-        ],
-      },
-      { ...account, items: [...account.items, { to: '/privasi', label: 'Privasi data', icon: 'shield' }] },
-    ];
-  }
-  if (user.role === 'employer') {
-    const locked = user.companyStatus !== 'approved';
-    return [
-      { title: 'Perusahaan', items: [{ to: '/perusahaan', label: 'Profil & verifikasi', icon: 'building' }] },
-      {
-        title: 'Rekrutmen',
-        items: [
-          { to: '/rekrutmen', label: 'Lowongan & pelamar', icon: 'briefcase', locked },
-          { to: '/rekrutmen/talenta', label: 'Cari talenta', icon: 'users', locked },
-          { to: '/pesan', label: 'Pesan', icon: 'chat', badge: 'messages' },
-        ],
-      },
-      account,
-    ];
-  }
-
-  const univ = user.adminScope === 'universitas';
-  const groups: NavGroup[] = [
-    {
-      title: 'Tracer study',
-      items: [
-        { to: '/admin/statistik', label: 'Dasbor statistik', icon: 'chart' },
-        { to: '/admin/monitoring', label: 'Monitoring pengisian', icon: 'activity' },
-        ...(univ
-          ? [
-              { to: '/admin/periode', label: 'Periode', icon: 'calendar' as const },
-              { to: '/admin/kuesioner', label: 'Kuesioner', icon: 'list' as const },
-            ]
-          : []),
-        { to: '/admin/ekspor', label: 'Ekspor data', icon: 'download' },
-      ],
-    },
-    {
-      title: 'Alumni',
-      items: [
-        { to: '/admin/alumni', label: 'Data & akun alumni', icon: 'database' },
-        { to: '/admin/impor', label: 'Impor data', icon: 'upload' },
-      ],
-    },
-    ...(univ
-      ? [
-          {
-            title: 'Mitra',
-            items: [
-              { to: '/admin/perusahaan', label: 'Verifikasi perusahaan', icon: 'check' as const },
-              { to: '/admin/laporan-pesan', label: 'Laporan pesan', icon: 'flag' as const },
-            ],
-          },
-        ]
-      : []),
-  ];
-  if (user.role === 'super_admin') {
-    groups.push({
-      title: 'Sistem',
-      items: [
-        { to: '/super/dasbor', label: 'Kesehatan sistem', icon: 'server' },
-        { to: '/super/jurusan', label: 'Jurusan', icon: 'building' },
-        { to: '/super/master', label: 'Master data', icon: 'sliders' },
-        { to: '/super/admin', label: 'Admin & cakupan', icon: 'key' },
-        { to: '/super/pengaturan', label: 'Pengaturan & template', icon: 'settings' },
-        { to: '/super/pemetaan-ekspor', label: 'Pemetaan ekspor', icon: 'map' },
-        { to: '/super/audit', label: 'Log audit', icon: 'scroll' },
-      ],
-    });
-  }
-  return [...groups, { ...account, items: [...account.items, { to: '/keamanan', label: 'Keamanan akun', icon: 'lock' }] }];
-}
-
-const roleLabel: Record<MeResponse['role'], string> = {
-  super_admin: 'Super Admin',
-  admin_tracer: 'Admin Tracer',
-  alumni: 'Alumni',
-  employer: 'Perusahaan',
-};
 
 const initials = (name: string) =>
   name
@@ -152,7 +42,7 @@ function NavList({ user, counts, compact }: { user: MeResponse; counts: Counts; 
                       cx(
                         'group relative flex min-h-11 items-center gap-3 rounded-md text-body-sm transition-colors lg:min-h-10',
                         compact ? 'justify-center px-0' : 'px-3',
-                        isActive ? 'bg-brand-soft font-medium text-brand-deep' : 'text-steel hover:bg-surface hover:text-ink',
+                        isActive ? 'bg-brand-strong font-medium text-on-brand' : 'text-steel hover:bg-surface hover:text-ink',
                       )
                     }
                   >
@@ -166,14 +56,15 @@ function NavList({ user, counts, compact }: { user: MeResponse; counts: Counts; 
                             <span className="sr-only">, terkunci</span>
                           ) : (
                             <>
-                              <Icon name="lock" className="h-4 w-4 text-muted" />
+                              <Icon name="lock" className={cx('h-4 w-4', isActive ? 'text-on-brand' : 'text-muted')} />
                               <span className="sr-only">, terkunci</span>
                             </>
                           )
                         ) : count > 0 ? (
                           <span
                             className={cx(
-                              'rounded-full bg-primary text-caption font-semibold leading-5 text-on-primary',
+                              'rounded-full text-caption font-semibold leading-5',
+                              isActive ? 'bg-on-brand text-brand-strong' : 'bg-primary text-on-primary',
                               compact ? 'absolute right-1.5 top-1.5 min-w-[18px] px-1 text-center text-[11px] leading-[18px]' : 'px-2',
                             )}
                             aria-label={`${count} belum dibaca`}
@@ -249,6 +140,20 @@ export function AppShell() {
     enabled: chatEnabled && !user?.mustChangePassword,
   });
 
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchAllowed = canSearch(user);
+  useEffect(() => {
+    if (!searchAllowed) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [searchAllowed]);
+
   useEffect(() => setDrawer(false), [location.pathname]);
   useEffect(() => {
     if (!drawer) return;
@@ -278,7 +183,7 @@ export function AppShell() {
   };
 
   return (
-    <div className="min-h-screen bg-page">
+    <div className="app-theme min-h-screen bg-page">
       <a href="#konten" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-panel focus:px-4 focus:py-2">
         Lewati ke konten
       </a>
@@ -314,7 +219,7 @@ export function AppShell() {
               <div className="flex items-center gap-2 lg:hidden">
                 <button
                   type="button"
-                  className="flex h-11 w-11 items-center justify-center rounded-md text-ink hover:bg-surface"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink hover:bg-surface"
                   aria-expanded={drawer}
                   aria-controls="drawer-nav"
                   aria-label={drawer ? 'Tutup menu' : 'Buka menu'}
@@ -322,16 +227,20 @@ export function AppShell() {
                 >
                   <Icon name={drawer ? 'close' : 'menu'} />
                 </button>
-                <Link to="/" aria-label="Tracer Study Politeknik TEDC, ke beranda" className="rounded-sm">
+                {/* Di bawah 400 px logo disembunyikan supaya tombol menu, cari, tema, dan notifikasi tetap 44 px; logo ada di laci menu. */}
+                <Link to="/" aria-label="Tracer Study Politeknik TEDC, ke beranda" className="hidden min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm min-[400px]:flex">
                   <img src="/logo-tedc.png" alt="" width={28} height={28} className="rounded-xs sm:hidden" />
                   <Brand className="hidden sm:inline-flex" />
                 </Link>
               </div>
-              <p className="hidden text-body-sm text-steel lg:block">
+              <p className="hidden min-w-0 flex-1 truncate text-body-sm text-steel lg:block">
+                <span className="text-ink">{todayLabel(new Date())}</span>
+                {' · '}
                 {roleLabel[user.role]}
                 {user.role === 'admin_tracer' && user.adminScope && ` · cakupan ${user.adminScope === 'universitas' ? 'universitas' : 'jurusan'}`}
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
+                <SearchTrigger onOpen={() => setSearchOpen(true)} />
                 <ThemeToggle />
                 {!user.twoFactorSetupRequired && !user.mustChangePassword && (
                   <Link
@@ -347,9 +256,17 @@ export function AppShell() {
                     )}
                   </Link>
                 )}
+                <span className="hidden items-center gap-2 rounded-full border border-hairline bg-panel py-1 pl-1 pr-3 xl:flex">
+                  <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-soft text-caption font-semibold text-brand-deep">
+                    {initials(user.name)}
+                  </span>
+                  <span className="max-w-[160px] truncate text-body-sm text-ink">{user.name}</span>
+                </span>
               </div>
             </div>
           </header>
+
+          {searchAllowed && <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />}
 
           {drawer && (
             <div className="fixed inset-0 z-40 lg:hidden">

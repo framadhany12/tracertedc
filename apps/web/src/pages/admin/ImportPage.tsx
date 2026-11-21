@@ -236,7 +236,7 @@ function BatchDetailView({ id }: { id: string }) {
           <Button variant="ghost" busy={act.isPending && act.variables === 'cancel'} onClick={() => act.mutate('cancel')}>Batalkan</Button>
         </div>
       )}
-      {d.status === 'completed' && <p className="mt-3 text-body-sm text-brand-deep">Tersimpan. Buat akun alumni baru dari menu Data & akun alumni (filter batch ini lewat tahun lulus atau status "Belum dibuat").</p>}
+      {d.status === 'completed' && <p className="mt-3 text-body-sm text-success">Tersimpan. Buat akun alumni baru dari menu Data & akun alumni (filter batch ini lewat tahun lulus atau status "Belum dibuat").</p>}
     </div>
   );
 }

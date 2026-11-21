@@ -32,6 +32,8 @@ export default {
         'error-soft': v('error-soft'),
         warn: v('warn'),
         'warn-soft': v('warn-soft'),
+        success: v('success'),
+        'success-soft': v('success-soft'),
         tag: v('tag'),
         'tag-soft': v('tag-soft'),
         'chart-1': v('chart-1'),

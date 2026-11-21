@@ -11,6 +11,7 @@
     "db:migrate": "npm run prisma:migrate -w @tracer/api",
     "db:seed": "npm run prisma:seed -w @tracer/api",
     "db:wilayah": "npm run db:wilayah -w @tracer/api",
+    "check:contrast": "node scripts/check-contrast.mjs",
     "typecheck": "npm run build:shared && npm run typecheck -w @tracer/api && npm run typecheck -w @tracer/web"
   }
 }

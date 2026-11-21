@@ -3,12 +3,13 @@ import type { ApplicationStatus } from '@tracer/shared';
 import { useMemo, useState } from 'react';
 import { CompanyLocked, JobBadge } from '../../components/status';
 import { CountStat } from '../../components/stats/StatParts';
-import { Button, ButtonLink, cx, EmptyState, ErrorState, Loading, Modal, Notice, PageHeader, SearchInput, TableWrap } from '../../components/ui';
+import { Button, ButtonLink, cx, EmptyState, ErrorState, Loading, Modal, Notice, PageHeader, pillClass, pillCountClass, SearchInput, TableWrap } from '../../components/ui';
 import { ApiError, get, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { formatDate } from '../../lib/format';
 import { applicationStatusLabel, employmentTypeLabel, workModeLabel } from '../../lib/labels';
 import type { EmployerJob } from '../../lib/types';
+import { StageBoard } from './StageBoard';
 
 const funnel: ApplicationStatus[] = ['applied', 'reviewed', 'interview', 'hired'];
 type Filter = 'semua' | 'published' | 'draft' | 'closed';
@@ -60,11 +61,13 @@ export function RecruitmentPage() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <CountStat variant="tile" value={all.filter((j) => j.status === 'published').length} label="Lowongan tayang" tone="brand" hint={`Dari ${all.length} lowongan`} />
+            <CountStat variant="focus" value={all.filter((j) => j.status === 'published').length} label="Lowongan tayang" hint={`Dari ${all.length} lowongan`} />
             <CountStat variant="tile" value={totalApplicants} label="Total pelamar" />
             <CountStat variant="tile" value={sum('applied')} label="Menunggu ditinjau" />
             <CountStat variant="tile" value={sum('hired')} label="Diterima" />
           </div>
+
+          <StageBoard jobs={all} stages={funnel} />
 
           {action.error && <div className="mt-4"><Notice tone="error">{(action.error as Error).message}</Notice></div>}
 
@@ -76,13 +79,10 @@ export function RecruitmentPage() {
                   type="button"
                   aria-pressed={filter === f}
                   onClick={() => setFilter(f)}
-                  className={cx(
-                    'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-body-sm transition-colors lg:min-h-9',
-                    filter === f ? 'bg-brand-soft font-medium text-brand-deep' : 'text-steel hover:bg-surface hover:text-ink',
-                  )}
+                  className={cx('inline-flex min-h-11 shrink-0 items-center gap-2 px-3 text-body-sm transition-colors lg:min-h-9', pillClass(filter === f))}
                 >
                   {label}
-                  <span className={cx('rounded-full px-1.5 text-caption tabular-nums', filter === f ? 'bg-panel' : 'bg-surface')}>
+                  <span className={cx('rounded-full px-1.5 text-caption tabular-nums', pillCountClass(filter === f))}>
                     {f === 'semua' ? all.length : all.filter((j) => j.status === f).length}
                   </span>
                 </button>

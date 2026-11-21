@@ -26,7 +26,7 @@ export function ThemeToggle({ className }: { className?: string }) {
             onClick={() => setMode(o.mode)}
             className={cx(
               'flex h-11 w-11 items-center justify-center rounded-full transition-colors lg:h-8 lg:w-8',
-              active ? 'bg-brand-soft text-brand-deep' : 'text-steel hover:bg-surface hover:text-ink',
+              active ? 'bg-brand-strong text-on-brand' : 'text-steel hover:bg-surface hover:text-ink',
             )}
           >
             <Icon name={o.icon} className="h-[18px] w-[18px]" />

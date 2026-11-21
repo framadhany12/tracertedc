@@ -6,10 +6,13 @@
     <meta name="color-scheme" content="light dark" />
     <title>Tracer Study Politeknik TEDC</title>
     <script>
-      // Pasang tema sebelum React dimuat supaya tidak berkedip. Kunci sama dengan lib/theme.tsx.
+      // Pasang tema sebelum React dimuat supaya tidak berkedip. Kunci dan bawaan (gelap) harus sama dengan lib/themeMode.ts.
       (function () {
-        var mode = 'system';
-        try { mode = localStorage.getItem('tracer-theme') || 'system'; } catch (e) {}
+        var mode = 'dark';
+        try {
+          var saved = localStorage.getItem('tracer-theme');
+          if (saved === 'light' || saved === 'dark' || saved === 'system') mode = saved;
+        } catch (e) {}
         var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       })();

@@ -3,7 +3,7 @@ import type { ApplicationStatus } from '@tracer/shared';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApplicationBadge, JobBadge } from '../../components/status';
-import { Badge, ButtonLink, cx, EmptyState, ErrorState, Loading, PageHeader, SearchInput, TableWrap } from '../../components/ui';
+import { Badge, ButtonLink, cx, EmptyState, ErrorState, Loading, PageHeader, pillClass, pillCountClass, SearchInput, TableWrap } from '../../components/ui';
 import { get } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { applicationStatusLabel } from '../../lib/labels';
@@ -56,13 +56,10 @@ export function ApplicantsPage() {
               type="button"
               aria-pressed={tab === t}
               onClick={() => setTab(t)}
-              className={cx(
-                'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-body-sm transition-colors lg:min-h-9',
-                tab === t ? 'bg-brand-soft font-medium text-brand-deep' : 'text-steel hover:bg-surface hover:text-ink',
-              )}
+              className={cx('inline-flex min-h-11 shrink-0 items-center gap-2 px-3 text-body-sm transition-colors lg:min-h-9', pillClass(tab === t))}
             >
               {t === 'all' ? 'Semua' : applicationStatusLabel[t]}
-              <span className={cx('rounded-full px-1.5 text-caption tabular-nums', tab === t ? 'bg-panel' : 'bg-surface')}>{count(t)}</span>
+              <span className={cx('rounded-full px-1.5 text-caption tabular-nums', pillCountClass(tab === t))}>{count(t)}</span>
             </button>
           ))}
         </div>

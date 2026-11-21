@@ -69,7 +69,7 @@ function ApplicationCard({ application: a }: { application: AlumniApplication })
 
       {a.status === 'hired' && !a.careerEntries.length && <HiredPrompt application={a} onDone={refresh} />}
       {a.status === 'hired' && a.careerEntries.length > 0 && (
-        <p className="mt-4 text-body-sm text-brand-deep">Sudah tercatat di riwayat karier Anda.</p>
+        <p className="mt-4 text-body-sm text-success">Sudah tercatat di riwayat karier Anda.</p>
       )}
 
       {active && (
@@ -115,7 +115,7 @@ function InterviewBlock({ interview, onDone }: { interview: Interview; onDone: (
         {interview.location && ` · ${interview.location}`}
       </p>
       {interview.notes && <p className="mt-2 whitespace-pre-line text-body-sm text-charcoal">{interview.notes}</p>}
-      {interview.status === 'confirmed' && <p className="mt-3 text-body-sm font-medium text-brand-deep">Anda sudah mengonfirmasi jadwal ini.</p>}
+      {interview.status === 'confirmed' && <p className="mt-3 text-body-sm font-medium text-success">Anda sudah mengonfirmasi jadwal ini.</p>}
       {interview.status === 'reschedule_requested' && (
         <p className="mt-3 text-body-sm text-charcoal">Anda meminta jadwal ulang: {interview.alumniResponseNote}</p>
       )}

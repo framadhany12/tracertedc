@@ -21,18 +21,34 @@ export function CountStat({
   label: string;
   hint?: string;
   tone?: 'ink' | 'brand';
-  variant?: 'plain' | 'tile';
+  variant?: 'plain' | 'tile' | 'focus';
 }) {
   const { ref, value: shown } = useCountUp(value);
   const decimals = value !== null && !Number.isInteger(value);
   const number = (
-    <p className={cx('font-semibold leading-none tracking-[-0.5px] tabular-nums', variant === 'tile' ? 'text-[30px] sm:text-[32px]' : 'text-[32px] sm:text-[40px]', tone === 'brand' ? 'text-brand-strong' : 'text-ink')}>
+    <p
+      className={cx(
+        'font-semibold leading-none tracking-[-0.5px] tabular-nums',
+        variant === 'plain' ? 'text-[32px] sm:text-[40px]' : 'text-[30px] sm:text-[32px]',
+        variant === 'focus' ? 'text-on-brand' : tone === 'brand' ? 'text-brand-strong' : 'text-ink',
+      )}
+    >
       <span ref={ref as React.RefObject<HTMLSpanElement>} aria-hidden>
         {value === null ? '—' : `${decimals ? id.format(Math.round(shown * 10) / 10) : id.format(Math.round(shown))}${suffix}`}
       </span>
       <span className="sr-only">{value === null ? 'Belum ada data' : `${id.format(value)}${suffix}`}</span>
     </p>
   );
+  if (variant === 'focus') {
+    // Satu per halaman: titik fokus layar. Teks memakai on-brand supaya kontras 4.5:1 di kedua tema.
+    return (
+      <div className="rounded-xl border border-brand-strong bg-brand-strong p-4 text-on-brand sm:p-5">
+        <p className="text-body-sm">{label}</p>
+        <div className="mt-3">{number}</div>
+        {hint && <p className="mt-2 text-caption">{hint}</p>}
+      </div>
+    );
+  }
   if (variant === 'tile') {
     return (
       <div className="rounded-xl border border-hairline bg-panel p-4 transition-colors hover:border-control sm:p-5">
@@ -74,7 +90,7 @@ export function ProgressBar({ selesai, sedang, belum, label }: { selesai: number
     >
       <div className={cx('flex h-3 w-full overflow-hidden rounded-full bg-surface transition-[height] duration-200', open && 'h-4')}>
         {[
-          [selesai, 'bg-brand'],
+          [selesai, 'bg-success'],
           [sedang, 'bg-warn'],
         ].map(([v, cls], i) => (
           <span
@@ -86,7 +102,7 @@ export function ProgressBar({ selesai, sedang, belum, label }: { selesai: number
       </div>
       {open && (
         <div aria-hidden className="absolute bottom-full left-0 z-10 mb-1 flex gap-3 whitespace-nowrap rounded-lg border border-hairline bg-panel-raised px-3 py-1.5 text-caption shadow-card">
-          <span className="text-ink"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-brand" />{selesai} selesai</span>
+          <span className="text-ink"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-success" />{selesai} selesai</span>
           <span className="text-ink"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-warn" />{sedang} sedang</span>
           <span className="text-steel">{belum} belum</span>
         </div>
@@ -98,7 +114,7 @@ export function ProgressBar({ selesai, sedang, belum, label }: { selesai: number
 export function Legend() {
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-1 text-caption text-charcoal">
-      <li className="flex items-center gap-2"><span aria-hidden className="h-2.5 w-2.5 rounded-full bg-brand" />Selesai</li>
+      <li className="flex items-center gap-2"><span aria-hidden className="h-2.5 w-2.5 rounded-full bg-success" />Selesai</li>
       <li className="flex items-center gap-2"><span aria-hidden className="h-2.5 w-2.5 rounded-full bg-warn" />Sedang mengisi</li>
       <li className="flex items-center gap-2"><span aria-hidden className="h-2.5 w-2.5 rounded-full border border-control bg-surface" />Belum mengisi</li>
     </ul>

@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CompanyStatus } from '@tracer/shared';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CompanyBadge } from '../../components/status';
-import { Button, cx, EmptyState, ErrorState, Field, Loading, Meta, Modal, Mono, Notice, PageHeader, SearchInput, TableWrap, Textarea } from '../../components/ui';
+import { Button, cx, EmptyState, ErrorState, Field, Loading, Meta, Modal, Mono, Notice, PageHeader, pillClass, pillCountClass, SearchInput, TableWrap, Textarea } from '../../components/ui';
 import { get, openSigned, post } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/format';
 import { companyStatusLabel } from '../../lib/labels';
@@ -16,9 +17,17 @@ const memberRole: Record<string, string> = { owner: 'Pemilik akun', recruiter: '
 
 export function CompaniesPage() {
   const query = useQuery({ queryKey: ['admin-companies'], queryFn: () => get<AdminCompany[]>('/admin/companies') });
-  const [filter, setFilter] = useState<Filter>('pending');
-  const [q, setQ] = useState('');
+  const [searchParams] = useSearchParams();
+  const urlQuery = searchParams.get('q');
+  const [filter, setFilter] = useState<Filter>(urlQuery ? 'semua' : 'pending');
+  const [q, setQ] = useState(urlQuery ?? '');
   const [openId, setOpenId] = useState<string | null>(null);
+  // Pencarian topbar membuka halaman ini dengan ?q=; perusahaan yang dicari bisa berstatus apa saja.
+  useEffect(() => {
+    if (!urlQuery) return;
+    setQ(urlQuery);
+    setFilter('semua');
+  }, [urlQuery]);
 
   const all = query.data ?? [];
   const count = (f: Filter) => (f === 'semua' ? all.length : all.filter((c) => c.status === f).length);
@@ -44,13 +53,10 @@ export function CompaniesPage() {
               type="button"
               aria-pressed={filter === f}
               onClick={() => setFilter(f)}
-              className={cx(
-                'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-body-sm transition-colors lg:min-h-9',
-                filter === f ? 'bg-brand-soft font-medium text-brand-deep' : 'text-steel hover:bg-surface hover:text-ink',
-              )}
+              className={cx('inline-flex min-h-11 shrink-0 items-center gap-2 px-3 text-body-sm transition-colors lg:min-h-9', pillClass(filter === f))}
             >
               {f === 'semua' ? 'Semua' : companyStatusLabel[f]}
-              <span className={cx('rounded-full px-1.5 text-caption tabular-nums', filter === f ? 'bg-panel text-brand-deep' : 'bg-surface text-steel')}>{count(f)}</span>
+              <span className={cx('rounded-full px-1.5 text-caption tabular-nums', pillCountClass(filter === f))}>{count(f)}</span>
             </button>
           ))}
         </div>
