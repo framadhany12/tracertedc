@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useState } from 'react';
+import { IconButton, RowActions } from '../../components/IconButton';
 import { Badge, Button, Checkbox, EmptyState, ErrorState, Field, Input, Loading, Modal, Notice, PageHeader, Select, TableWrap } from '../../components/ui';
 import { del, get, post, put } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/format';
@@ -64,12 +65,14 @@ export function PeriodsPage() {
                   <td className="text-right tabular-nums">{p._count.responses}</td>
                   <td><div className="flex flex-wrap gap-1">{statusBadge[p.status]}{p.isMandatory && <Badge tone="warn">Wajib</Badge>}</div></td>
                   <td className="text-right">
-                    <div className="flex justify-end gap-1">
-                      {p.status === 'draft' && <Button busy={act.isPending && act.variables?.id === p.id} onClick={() => act.mutate({ id: p.id, kind: 'activate' })}>Aktifkan</Button>}
-                      {p.status !== 'draft' && <Button variant="ghost" onClick={() => setExtending(p)}>{p.status === 'closed' ? 'Buka kembali' : 'Perpanjang'}</Button>}
-                      {p.status === 'active' && <Button variant="secondary" busy={act.isPending && act.variables?.id === p.id} onClick={() => act.mutate({ id: p.id, kind: 'close' })}>Tutup</Button>}
-                      {p.status === 'draft' && <Button variant="ghost" className="text-error" busy={remove.isPending && remove.variables === p.id} onClick={() => remove.mutate(p.id)}>Hapus</Button>}
-                    </div>
+                    <RowActions>
+                      {p.status === 'draft' && <IconButton icon="play" label="Aktifkan periode" tone="primary" busy={act.isPending && act.variables?.id === p.id} onClick={() => act.mutate({ id: p.id, kind: 'activate' })} />}
+                      {p.status !== 'draft' && (
+                        <IconButton icon={p.status === 'closed' ? 'rotate' : 'clock'} label={p.status === 'closed' ? 'Buka kembali periode' : 'Perpanjang periode'} onClick={() => setExtending(p)} />
+                      )}
+                      {p.status === 'active' && <IconButton icon="stop" label="Tutup periode" tone="danger" busy={act.isPending && act.variables?.id === p.id} onClick={() => act.mutate({ id: p.id, kind: 'close' })} />}
+                      {p.status === 'draft' && <IconButton icon="trash" label="Hapus periode" tone="danger" busy={remove.isPending && remove.variables === p.id} onClick={() => remove.mutate(p.id)} />}
+                    </RowActions>
                   </td>
                 </tr>
               ))}

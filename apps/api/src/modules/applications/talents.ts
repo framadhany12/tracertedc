@@ -74,7 +74,7 @@ export class TalentsService {
           openToWork: true,
           studyProgram: { select: { name: true, level: true } },
           skills: { select: { skill: { select: { id: true, name: true } } } },
-          certifications: { select: { name: true, issuer: true } },
+          certifications: { select: { name: true, issuer: true, category: true, role: true }, orderBy: [{ category: 'asc' }, { issuedAt: 'desc' }] },
           careerEntries: { where: { isCurrent: true, deletedAt: null }, select: { activityType: true, position: true, organizationName: true } },
         },
         orderBy: [{ openToWork: 'desc' }, { graduationYear: 'desc' }],

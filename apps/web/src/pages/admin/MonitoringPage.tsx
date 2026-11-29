@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TracerStatus } from '@tracer/shared';
 import { useEffect, useState } from 'react';
+import { IconButton } from '../../components/IconButton';
 import { TracerBadge } from '../../components/status';
 import { Button, EmptyState, ErrorState, Field, Loading, Mono, Notice, PageHeader, Select, Textarea } from '../../components/ui';
 import { get, post } from '../../lib/api';
@@ -223,9 +224,7 @@ function ResponseItem({ row }: { row: ResponseRow }) {
         <div className="flex items-center gap-2">
           <TracerBadge status={row.status} />
           {row.status === 'selesai' && !reopening && (
-            <Button variant="ghost" onClick={() => setReopening(true)}>
-              Buka ulang
-            </Button>
+            <IconButton icon="rotate" label="Buka ulang kuesioner" onClick={() => setReopening(true)} />
           )}
         </div>
       </div>

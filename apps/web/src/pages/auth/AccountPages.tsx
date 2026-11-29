@@ -258,7 +258,7 @@ export function VerifyEmailPage() {
         </Notice>
       ) : (
         <Notice tone="success" action={<ButtonLink to={user ? '/perusahaan' : '/masuk'}>{user ? 'Lanjutkan ke profil perusahaan' : 'Masuk'}</ButtonLink>}>
-          Email terverifikasi. Lengkapi profil dan dokumen legalitas, lalu ajukan verifikasi perusahaan.
+          Email terverifikasi. Lengkapi profil, kontak korespondensi, dan prodi yang dibutuhkan, lalu ajukan verifikasi perusahaan.
         </Notice>
       )}
     </AuthLayout>

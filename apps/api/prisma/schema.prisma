@@ -40,7 +40,10 @@ enum StudyProgramLevel {
 
 enum AdminScopeLevel {
   universitas
-  prodi // = jurusan; di Politeknik TEDC tiap jurusan adalah satu program studi
+  /// Semua prodi di bawah satu jurusan (departments).
+  jurusan
+  /// Satu program studi saja.
+  prodi
 }
 
 enum Channel {
@@ -186,6 +189,54 @@ enum CompanyMemberRole {
   recruiter
 }
 
+enum CooperationType {
+  rekrutmen
+  magang
+  penelitian
+  pelatihan
+  praktisi_mengajar
+  lainnya
+}
+
+enum CooperationStatus {
+  submitted
+  in_review
+  accepted
+  rejected
+  cancelled
+}
+
+enum SeminarMode {
+  offline
+  online
+  hybrid
+}
+
+enum SeminarStatus {
+  draft
+  /// Diajukan perusahaan, menunggu verifikasi admin.
+  pending
+  /// Ditolak admin; perusahaan boleh memperbaiki lalu mengajukan ulang.
+  rejected
+  published
+  cancelled
+}
+
+enum SeminarParticipantType {
+  alumni
+  mahasiswa
+  umum
+  perusahaan
+}
+
+/// Kategori di menu "Sertifikasi & pengalaman" alumni (tabel alumni_certifications).
+enum AchievementCategory {
+  sertifikasi
+  pelatihan
+  seminar
+  organisasi
+}
+
 enum CompanyDocumentType {
   nib
   akta
@@ -202,6 +253,10 @@ enum WorkMode {
 
 enum JobStatus {
   draft
+  /// Diajukan perusahaan, menunggu verifikasi admin sebelum tayang.
+  pending
+  /// Ditolak admin; perusahaan memperbaiki lalu mengajukan ulang.
+  rejected
   published
   closed
 }
@@ -304,33 +359,38 @@ model User {
   updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamp(0)
   deletedAt          DateTime?  @map("deleted_at") @db.Timestamp(0)
 
-  adminScopes           AdminScope[]
-  refreshTokens         RefreshToken[]
-  passwordResetTokens   PasswordResetToken[]
-  accountActivations    AccountActivation[]
-  otpCodes              OtpCode[]
-  consents              Consent[]
-  importBatches         ImportBatch[]
-  alumni                Alumni?
-  questionnaires        Questionnaire[]
-  tracerPeriods         TracerPeriod[]
-  reopenedResponses     TracerResponse[]
-  reminderCampaigns     ReminderCampaign[]
-  outboundMessages      OutboundMessage[]
-  verifiedCompanies     Company[]
-  companyMembership     CompanyUser?
-  verificationLogs      CompanyVerificationLog[]
-  jobPostings           JobPosting[]
-  jobInvitations        JobInvitation[]
-  statusChanges         ApplicationStatusHistory[]
-  interviewSchedules    InterviewSchedule[]
-  sentMessages          ConversationMessage[]
-  messageReports        MessageReport[]          @relation("MessageReportReporter")
-  reviewedReports       MessageReport[]          @relation("MessageReportReviewer")
-  notifications         Notification[]
-  exportJobs            ExportJob[]
-  settingsUpdated       Setting[]
-  auditLogs             AuditLog[]
+  adminScopes          AdminScope[]
+  refreshTokens        RefreshToken[]
+  passwordResetTokens  PasswordResetToken[]
+  accountActivations   AccountActivation[]
+  otpCodes             OtpCode[]
+  consents             Consent[]
+  importBatches        ImportBatch[]
+  alumni               Alumni?
+  questionnaires       Questionnaire[]
+  tracerPeriods        TracerPeriod[]
+  reopenedResponses    TracerResponse[]
+  reminderCampaigns    ReminderCampaign[]
+  outboundMessages     OutboundMessage[]
+  verifiedCompanies    Company[]
+  companyMembership    CompanyUser?
+  verificationLogs     CompanyVerificationLog[]
+  cooperationSubmitted CooperationRequest[]       @relation("CooperationSubmitter")
+  cooperationReviewed  CooperationRequest[]       @relation("CooperationReviewer")
+  seminarsCreated      Seminar[]                  @relation("SeminarCreator")
+  seminarsReviewed     Seminar[]                  @relation("SeminarReviewer")
+  jobPostings          JobPosting[]               @relation("JobCreator")
+  jobsReviewed         JobPosting[]               @relation("JobReviewer")
+  jobInvitations       JobInvitation[]
+  statusChanges        ApplicationStatusHistory[]
+  interviewSchedules   InterviewSchedule[]
+  sentMessages         ConversationMessage[]
+  messageReports       MessageReport[]            @relation("MessageReportReporter")
+  reviewedReports      MessageReport[]            @relation("MessageReportReviewer")
+  notifications        Notification[]
+  exportJobs           ExportJob[]
+  settingsUpdated      Setting[]
+  auditLogs            AuditLog[]
 
   @@index([role, status], map: "idx_users_role_status")
   @@map("users")
@@ -338,21 +398,42 @@ model User {
 
 /// Jurusan / program studi. TEDC tidak memakai fakultas.
 model StudyProgram {
-  id          BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
-  pddiktiCode String            @unique @map("pddikti_code") @db.VarChar(20)
-  name        String            @db.VarChar(150)
-  level       StudyProgramLevel
-  isActive    Boolean           @default(true) @map("is_active")
-  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamp(0)
-  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamp(0)
-  deletedAt   DateTime?         @map("deleted_at") @db.Timestamp(0)
+  id           BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  pddiktiCode  String            @unique @map("pddikti_code") @db.VarChar(20)
+  name         String            @db.VarChar(150)
+  level        StudyProgramLevel
+  /// Jurusan yang menaungi prodi ini. NULL hanya untuk data lama sebelum jurusan diperkenalkan.
+  departmentId BigInt?           @map("department_id") @db.UnsignedBigInt
+  isActive     Boolean           @default(true) @map("is_active")
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamp(0)
+  deletedAt    DateTime?         @map("deleted_at") @db.Timestamp(0)
 
+  department          Department?                      @relation(fields: [departmentId], references: [id])
   adminScopes         AdminScope[]
   alumni              Alumni[]
   tracerPeriods       TracerPeriodStudyProgram[]
   jobPostings         JobPostingStudyProgram[]
+  companies           CompanyStudyProgram[]
+  cooperationRequests CooperationRequestStudyProgram[]
 
+  @@index([departmentId], map: "idx_prodi_department")
   @@map("study_programs")
+}
+
+/// Jurusan menaungi satu atau lebih program studi. Admin bercakupan jurusan melihat semua prodi di dalamnya.
+model Department {
+  id        BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  name      String   @unique @db.VarChar(150)
+  code      String?  @unique @db.VarChar(20)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  studyPrograms StudyProgram[]
+  adminScopes   AdminScope[]
+
+  @@map("departments")
 }
 
 model AdminScope {
@@ -360,11 +441,13 @@ model AdminScope {
   userId         BigInt          @map("user_id") @db.UnsignedBigInt
   scopeLevel     AdminScopeLevel @map("scope_level")
   studyProgramId BigInt?         @map("study_program_id") @db.UnsignedBigInt // wajib jika prodi
+  departmentId   BigInt?         @map("department_id") @db.UnsignedBigInt // wajib jika jurusan
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamp(0)
   updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamp(0)
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   studyProgram StudyProgram? @relation(fields: [studyProgramId], references: [id])
+  department   Department?   @relation(fields: [departmentId], references: [id])
 
   @@map("admin_scopes")
 }
@@ -463,7 +546,7 @@ model ImportBatch {
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamp(0)
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamp(0)
 
-  uploadedBy User      @relation(fields: [uploadedById], references: [id])
+  uploadedBy User     @relation(fields: [uploadedById], references: [id])
   alumni     Alumni[]
 
   @@map("import_batches")
@@ -542,19 +625,24 @@ model AlumniSkill {
 }
 
 model AlumniCertification {
-  id            BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
-  alumniId      BigInt    @map("alumni_id") @db.UnsignedBigInt
-  name          String    @db.VarChar(200)
-  issuer        String?   @db.VarChar(200)
-  issuedAt      DateTime? @map("issued_at") @db.Date
-  expiresAt     DateTime? @map("expires_at") @db.Date
-  credentialUrl String?   @map("credential_url") @db.VarChar(255)
-  filePath      String?   @map("file_path") @db.VarChar(255)
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamp(0)
+  id            BigInt              @id @default(autoincrement()) @db.UnsignedBigInt
+  alumniId      BigInt              @map("alumni_id") @db.UnsignedBigInt
+  /// Jenis pencapaian: sertifikasi, pelatihan, seminar, atau pengalaman organisasi.
+  category      AchievementCategory @default(sertifikasi)
+  /// Jabatan/peran, terutama untuk pengalaman organisasi (mis. Ketua Himpunan).
+  role          String?             @db.VarChar(150)
+  name          String              @db.VarChar(200)
+  issuer        String?             @db.VarChar(200)
+  issuedAt      DateTime?           @map("issued_at") @db.Date
+  expiresAt     DateTime?           @map("expires_at") @db.Date
+  credentialUrl String?             @map("credential_url") @db.VarChar(255)
+  filePath      String?             @map("file_path") @db.VarChar(255)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamp(0)
 
   alumni Alumni @relation(fields: [alumniId], references: [id], onDelete: Cascade)
 
+  @@index([alumniId, category], map: "idx_cert_alumni_category")
   @@map("alumni_certifications")
 }
 
@@ -671,9 +759,9 @@ model Questionnaire {
   createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamp(0)
   updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamp(0)
 
-  parent        Questionnaire?          @relation("QuestionnaireVersions", fields: [parentId], references: [id])
-  versions      Questionnaire[]         @relation("QuestionnaireVersions")
-  createdBy     User                    @relation(fields: [createdById], references: [id])
+  parent        Questionnaire?         @relation("QuestionnaireVersions", fields: [parentId], references: [id])
+  versions      Questionnaire[]        @relation("QuestionnaireVersions")
+  createdBy     User                   @relation(fields: [createdById], references: [id])
   sections      QuestionnaireSection[]
   questions     Question[]
   tracerPeriods TracerPeriod[]
@@ -901,6 +989,11 @@ model Company {
   website         String?       @db.VarChar(200)
   logoPath        String?       @map("logo_path") @db.VarChar(255)
   description     String?       @db.Text
+  // Korespondensi: orang yang dihubungi kampus untuk urusan kemitraan (bisa berbeda dari pemilik akun).
+  contactName     String?       @map("contact_name") @db.VarChar(150)
+  contactPosition String?       @map("contact_position") @db.VarChar(100)
+  contactEmail    String?       @map("contact_email") @db.VarChar(150)
+  contactPhone    String?       @map("contact_phone") @db.VarChar(20)
   status          CompanyStatus @default(draft)
   rejectionReason String?       @map("rejection_reason") @db.VarChar(500)
   verifiedById    BigInt?       @map("verified_by") @db.UnsignedBigInt
@@ -909,12 +1002,15 @@ model Company {
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamp(0)
   deletedAt       DateTime?     @map("deleted_at") @db.Timestamp(0)
 
-  verifiedBy       User?                    @relation(fields: [verifiedById], references: [id])
-  members          CompanyUser[]
-  documents        CompanyDocument[]
-  verificationLogs CompanyVerificationLog[]
-  jobPostings      JobPosting[]
-  conversations    Conversation[]
+  verifiedBy          User?                    @relation(fields: [verifiedById], references: [id])
+  members             CompanyUser[]
+  documents           CompanyDocument[]
+  verificationLogs    CompanyVerificationLog[]
+  jobPostings         JobPosting[]
+  conversations       Conversation[]
+  studyPrograms       CompanyStudyProgram[]
+  cooperationRequests CooperationRequest[]
+  seminars            Seminar[]
 
   @@index([status], map: "idx_company_status")
   @@map("companies")
@@ -943,6 +1039,68 @@ model CompanyDocument {
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("company_documents")
+}
+
+/// Peminatan prodi yang dibutuhkan perusahaan (boleh lebih dari satu).
+model CompanyStudyProgram {
+  companyId      BigInt   @map("company_id") @db.UnsignedBigInt
+  studyProgramId BigInt   @map("study_program_id") @db.UnsignedBigInt
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamp(0)
+
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  studyProgram StudyProgram @relation(fields: [studyProgramId], references: [id])
+
+  @@id([companyId, studyProgramId])
+  @@map("company_study_programs")
+}
+
+/// Pengajuan kerja sama dari perusahaan mitra ke kampus.
+/// submitted -> in_review -> accepted | rejected; perusahaan boleh membatalkan (cancelled) selama belum final.
+model CooperationRequest {
+  id                BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  companyId         BigInt            @map("company_id") @db.UnsignedBigInt
+  submittedById     BigInt            @map("submitted_by") @db.UnsignedBigInt
+  title             String            @db.VarChar(200)
+  description       String            @db.Text
+  proposedStartDate DateTime?         @map("proposed_start_date") @db.Date
+  status            CooperationStatus @default(submitted)
+  responseNote      String?           @map("response_note") @db.VarChar(1000)
+  reviewedById      BigInt?           @map("reviewed_by") @db.UnsignedBigInt
+  reviewedAt        DateTime?         @map("reviewed_at") @db.Timestamp(0)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  company       Company                          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  submittedBy   User                             @relation("CooperationSubmitter", fields: [submittedById], references: [id])
+  reviewedBy    User?                            @relation("CooperationReviewer", fields: [reviewedById], references: [id])
+  studyPrograms CooperationRequestStudyProgram[]
+  /// Jenis kerja sama; satu pengajuan boleh mencakup beberapa jenis.
+  types         CooperationRequestType[]
+
+  @@index([companyId, status], map: "idx_coop_company_status")
+  @@index([status], map: "idx_coop_status")
+  @@map("cooperation_requests")
+}
+
+model CooperationRequestType {
+  cooperationRequestId BigInt          @map("cooperation_request_id") @db.UnsignedBigInt
+  type                 CooperationType
+
+  cooperationRequest CooperationRequest @relation(fields: [cooperationRequestId], references: [id], onDelete: Cascade)
+
+  @@id([cooperationRequestId, type])
+  @@map("cooperation_request_types")
+}
+
+model CooperationRequestStudyProgram {
+  cooperationRequestId BigInt @map("cooperation_request_id") @db.UnsignedBigInt
+  studyProgramId       BigInt @map("study_program_id") @db.UnsignedBigInt
+
+  cooperationRequest CooperationRequest @relation(fields: [cooperationRequestId], references: [id], onDelete: Cascade)
+  studyProgram       StudyProgram       @relation(fields: [studyProgramId], references: [id])
+
+  @@id([cooperationRequestId, studyProgramId])
+  @@map("cooperation_request_study_programs")
 }
 
 model CompanyVerificationLog {
@@ -986,12 +1144,18 @@ model JobPosting {
   closedReason     JobClosedReason? @map("closed_reason")
   publishedAt      DateTime?        @map("published_at") @db.Timestamp(0)
   closedAt         DateTime?        @map("closed_at") @db.Timestamp(0)
+  /// Verifikasi admin sebelum tayang.
+  submittedAt      DateTime?        @map("submitted_at") @db.Timestamp(0)
+  reviewNote       String?          @map("review_note") @db.VarChar(500)
+  reviewedById     BigInt?          @map("reviewed_by") @db.UnsignedBigInt
+  reviewedAt       DateTime?        @map("reviewed_at") @db.Timestamp(0)
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamp(0)
   updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamp(0)
   deletedAt        DateTime?        @map("deleted_at") @db.Timestamp(0)
 
   company       Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  createdBy     User                     @relation(fields: [createdById], references: [id])
+  createdBy     User                     @relation("JobCreator", fields: [createdById], references: [id])
+  reviewedBy    User?                    @relation("JobReviewer", fields: [reviewedById], references: [id])
   studyPrograms JobPostingStudyProgram[]
   skills        JobPostingSkill[]
   invitations   JobInvitation[]
@@ -1283,4 +1447,63 @@ model RegionRegency {
 
   @@index([provinceCode], map: "idx_region_regency_province")
   @@map("region_regencies")
+}
+
+// ---------------------------------------------------------------------
+// Seminar publik: siapa saja boleh mendaftar tanpa akun
+// ---------------------------------------------------------------------
+
+model Seminar {
+  id                   BigInt         @id @default(autoincrement()) @db.UnsignedBigInt
+  title                String         @db.VarChar(200)
+  description          String         @db.Text
+  speaker              String?        @db.VarChar(300)
+  startsAt             DateTime       @map("starts_at") @db.Timestamp(0)
+  endsAt               DateTime?      @map("ends_at") @db.Timestamp(0)
+  mode                 SeminarMode    @default(offline)
+  location             String?        @db.VarChar(300)
+  /// Tautan ruang daring; hanya ditunjukkan ke pendaftar setelah mendaftar.
+  meetingUrl           String?        @map("meeting_url") @db.VarChar(500)
+  /// Flyer seminar (JPG/PNG/WebP) di storage privat; disajikan lewat endpoint publik khusus gambar.
+  flyerPath            String?        @map("flyer_path") @db.VarChar(255)
+  quota                Int?           @db.UnsignedInt
+  registrationDeadline DateTime?      @map("registration_deadline") @db.Timestamp(0)
+  status               SeminarStatus  @default(draft)
+  /// Status sebelum dibatalkan, untuk dipulihkan admin ke kondisi semula.
+  statusBeforeCancel   SeminarStatus? @map("status_before_cancel")
+  /// Diisi bila seminar diusulkan perusahaan mitra; NULL = diselenggarakan kampus.
+  companyId            BigInt?        @map("company_id") @db.UnsignedBigInt
+  reviewNote           String?        @map("review_note") @db.VarChar(500)
+  submittedAt          DateTime?      @map("submitted_at") @db.Timestamp(0)
+  reviewedById         BigInt?        @map("reviewed_by") @db.UnsignedBigInt
+  reviewedAt           DateTime?      @map("reviewed_at") @db.Timestamp(0)
+  createdById          BigInt         @map("created_by") @db.UnsignedBigInt
+  createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt            DateTime       @updatedAt @map("updated_at") @db.Timestamp(0)
+  deletedAt            DateTime?      @map("deleted_at") @db.Timestamp(0)
+
+  createdBy     User                  @relation("SeminarCreator", fields: [createdById], references: [id])
+  reviewedBy    User?                 @relation("SeminarReviewer", fields: [reviewedById], references: [id])
+  company       Company?              @relation(fields: [companyId], references: [id])
+  registrations SeminarRegistration[]
+
+  @@index([status, startsAt], map: "idx_seminar_status_start")
+  @@index([companyId], map: "idx_seminar_company")
+  @@map("seminars")
+}
+
+model SeminarRegistration {
+  id              BigInt                 @id @default(autoincrement()) @db.UnsignedBigInt
+  seminarId       BigInt                 @map("seminar_id") @db.UnsignedBigInt
+  name            String                 @db.VarChar(150)
+  email           String                 @db.VarChar(150)
+  phone           String?                @db.VarChar(20)
+  institution     String?                @db.VarChar(200)
+  participantType SeminarParticipantType @map("participant_type")
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamp(0)
+
+  seminar Seminar @relation(fields: [seminarId], references: [id], onDelete: Cascade)
+
+  @@unique([seminarId, email], map: "uq_seminar_email")
+  @@map("seminar_registrations")
 }

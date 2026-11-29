@@ -1,6 +1,11 @@
 import { Module } from '@nestjs/common';
-import { AdminCompaniesController, EmployerCompanyController } from './companies.controllers';
+import { AdminCompaniesController, AdminCooperationController, EmployerCompanyController } from './companies.controllers';
 import { CompaniesService } from './companies.service';
+import { CooperationService } from './cooperation.service';
 
-@Module({ controllers: [EmployerCompanyController, AdminCompaniesController], providers: [CompaniesService] })
+@Module({
+  controllers: [EmployerCompanyController, AdminCompaniesController, AdminCooperationController],
+  providers: [CompaniesService, CooperationService],
+  exports: [CompaniesService],
+})
 export class CompaniesModule {}

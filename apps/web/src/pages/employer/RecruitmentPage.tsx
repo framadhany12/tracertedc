@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApplicationStatus } from '@tracer/shared';
 import { useMemo, useState } from 'react';
 import { CompanyLocked, JobBadge } from '../../components/status';
+import { IconButton, IconLink, RowActions } from '../../components/IconButton';
 import { CountStat } from '../../components/stats/StatParts';
 import { Button, ButtonLink, cx, EmptyState, ErrorState, Loading, Modal, Notice, PageHeader, pillClass, pillCountClass, SearchInput, TableWrap } from '../../components/ui';
 import { ApiError, get, post } from '../../lib/api';
@@ -12,10 +13,12 @@ import type { EmployerJob } from '../../lib/types';
 import { StageBoard } from './StageBoard';
 
 const funnel: ApplicationStatus[] = ['applied', 'reviewed', 'interview', 'hired'];
-type Filter = 'semua' | 'published' | 'draft' | 'closed';
+type Filter = 'semua' | 'published' | 'pending' | 'rejected' | 'draft' | 'closed';
 const FILTERS: [Filter, string][] = [
   ['semua', 'Semua'],
   ['published', 'Tayang'],
+  ['pending', 'Menunggu verifikasi'],
+  ['rejected', 'Ditolak'],
   ['draft', 'Draf'],
   ['closed', 'Ditutup'],
 ];
@@ -51,8 +54,15 @@ export function RecruitmentPage() {
   return (
     <>
       <PageHeader eyebrow="Rekrutmen" title="Lowongan & pelamar" actions={<ButtonLink to="/rekrutmen/lowongan-baru">Pasang lowongan</ButtonLink>}>
-        Pelamar baru menunggu ditinjau. Membuka detail pelamar otomatis menandainya sudah ditinjau.
+        Lowongan tayang setelah diverifikasi admin kampus. Pelamar baru menunggu ditinjau; membuka detail pelamar otomatis menandainya sudah ditinjau.
       </PageHeader>
+      {all.some((j) => j.status === 'pending') && (
+        <div className="mb-4">
+          <Notice tone="info" title={`${all.filter((j) => j.status === 'pending').length} lowongan menunggu verifikasi admin`}>
+            Anda mendapat notifikasi saat lowongan disetujui atau perlu diperbaiki.
+          </Notice>
+        </div>
+      )}
 
       {!all.length ? (
         <EmptyState title="Belum ada lowongan" action={<ButtonLink to="/rekrutmen/lowongan-baru">Pasang lowongan pertama</ButtonLink>}>
@@ -114,6 +124,8 @@ export function RecruitmentPage() {
                       <th scope="row" className="font-normal">
                         <span className="block font-medium text-ink">{j.title}</span>
                         <span className="block text-caption text-steel">{[employmentTypeLabel[j.employmentType], workModeLabel[j.workMode], j.city].filter(Boolean).join(' · ')}</span>
+                        {j.status === 'rejected' && j.reviewNote && <span className="mt-1 block text-caption text-error">Ditolak admin: {j.reviewNote}</span>}
+                        {j.status === 'pending' && <span className="mt-1 block text-caption text-steel">Tayang setelah disetujui admin kampus.</span>}
                       </th>
                       <td><JobBadge status={j.status} /></td>
                       <td className="whitespace-nowrap text-charcoal">{formatDate(j.deadline)}</td>
@@ -123,17 +135,21 @@ export function RecruitmentPage() {
                         </td>
                       ))}
                       <td className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <ButtonLink to={`/rekrutmen/lowongan/${j.id}`} variant="secondary">Pelamar</ButtonLink>
-                          <ButtonLink to={`/rekrutmen/lowongan/${j.id}/ubah`} variant="ghost">Ubah</ButtonLink>
+                        <RowActions>
+                          <IconLink to={`/rekrutmen/lowongan/${j.id}`} icon="users" label="Lihat pelamar" tone={j.applicationCounts.applied ? 'primary' : 'neutral'} />
+                          <IconLink to={`/rekrutmen/lowongan/${j.id}/ubah`} icon="pencil" label="Ubah lowongan" />
                           {j.status === 'published' ? (
-                            <Button variant="ghost" className="text-error" onClick={() => { action.reset(); setClosing(j); }}>Tutup</Button>
-                          ) : j.closedReason !== 'company_suspended' ? (
-                            <Button variant="ghost" busy={action.isPending && action.variables?.id === j.id} onClick={() => action.mutate({ id: j.id, kind: 'publish' })}>
-                              {j.status === 'draft' ? 'Tayangkan' : 'Buka lagi'}
-                            </Button>
+                            <IconButton icon="stop" label="Tutup lowongan" tone="danger" onClick={() => { action.reset(); setClosing(j); }} />
+                          ) : j.status !== 'pending' && j.closedReason !== 'company_suspended' ? (
+                            // Semua penayangan oleh perusahaan lewat verifikasi admin dulu.
+                            <IconButton
+                              icon="send"
+                              label={j.status === 'draft' ? 'Ajukan tayang' : j.status === 'rejected' ? 'Ajukan ulang' : 'Ajukan buka lagi'}
+                              busy={action.isPending && action.variables?.id === j.id}
+                              onClick={() => action.mutate({ id: j.id, kind: 'publish' })}
+                            />
                           ) : null}
-                        </div>
+                        </RowActions>
                       </td>
                     </tr>
                   ))}

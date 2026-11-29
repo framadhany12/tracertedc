@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { IconButton, RowActions } from '../../components/IconButton';
 import { CompanyLocked } from '../../components/status';
 import { Badge, Button, Checkbox, EmptyState, ErrorState, Field, Input, Loading, Meta, Modal, Notice, PageHeader, Select, TableWrap, Textarea } from '../../components/ui';
 import { ApiError, get, post } from '../../lib/api';
@@ -18,11 +19,12 @@ interface Talent {
   openToWork: boolean;
   studyProgram: { name: string; level: string };
   skills: { skill: Skill }[];
-  certifications: { name: string; issuer: string | null }[];
+  certifications: { name: string; issuer: string | null; category: string; role: string | null }[];
   careerEntries: { activityType: string; position: string | null; organizationName: string | null }[];
   invitations: { jobPostingId: string; status: string }[];
 }
 
+const achievementLabel: Record<string, string> = { sertifikasi: 'Sertifikasi', pelatihan: 'Pelatihan', seminar: 'Seminar', organisasi: 'Organisasi' };
 const empty = { studyProgramId: '', graduationYearFrom: '', graduationYearTo: '', minGpa: '', province: '', certification: '', openToWork: false, skillIds: [] as string[] };
 
 export function TalentsPage() {
@@ -70,7 +72,7 @@ export function TalentsPage() {
         <Field label="Sampai tahun">{(p) => <Input {...p} type="number" inputMode="numeric" value={filters.graduationYearTo} onChange={set('graduationYearTo')} />}</Field>
         <Field label="IPK minimum">{(p) => <Input {...p} type="number" step="0.01" min="0" max="4" value={filters.minGpa} onChange={set('minGpa')} />}</Field>
         <Field label="Provinsi">{(p) => <Input {...p} value={filters.province} onChange={set('province')} />}</Field>
-        <Field label="Sertifikasi">{(p) => <Input {...p} value={filters.certification} onChange={set('certification')} placeholder="Nama sertifikasi" />}</Field>
+        <Field label="Sertifikasi & pengalaman">{(p) => <Input {...p} value={filters.certification} onChange={set('certification')} placeholder="Sertifikasi, pelatihan, atau organisasi" />}</Field>
         <div className="flex items-end sm:col-span-2">
           <Checkbox label="Hanya yang terbuka untuk tawaran kerja" checked={filters.openToWork} onChange={(e) => setFilters((f) => ({ ...f, openToWork: e.target.checked }))} />
         </div>
@@ -151,12 +153,16 @@ export function TalentsPage() {
                         </div>
                       </td>
                       <td className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Button variant="ghost" onClick={() => setViewing(t)}>Profil</Button>
-                          <Button variant="secondary" disabled={!available.length} title={available.length ? undefined : openJobs.length ? 'Sudah diundang ke semua lowongan tayang' : 'Tayangkan lowongan dulu'} onClick={() => setInviting(t)}>
-                            Undang
-                          </Button>
-                        </div>
+                        <RowActions>
+                          <IconButton icon="eye" label="Lihat profil" onClick={() => setViewing(t)} />
+                          <IconButton
+                            icon="send"
+                            label={available.length ? 'Undang ke lowongan' : openJobs.length ? 'Sudah diundang ke semua lowongan tayang' : 'Tayangkan lowongan dulu untuk mengundang'}
+                            tone="primary"
+                            disabled={!available.length}
+                            onClick={() => setInviting(t)}
+                          />
+                        </RowActions>
                       </td>
                     </tr>
                   );
@@ -206,9 +212,17 @@ function TalentProfile({ talent: t, onClose, onInvite, canInvite }: { talent: Ta
             {t.skills.length ? <div className="flex flex-wrap gap-1.5">{t.skills.map((s) => <Badge key={s.skill.id}>{s.skill.name}</Badge>)}</div> : <p className="text-body-sm text-steel">Belum diisi.</p>}
           </section>
           <section>
-            <h3 className="eyebrow mb-2">Sertifikasi</h3>
+            <h3 className="eyebrow mb-2">Sertifikasi & pengalaman</h3>
             {t.certifications.length ? (
-              <ul className="flex flex-col gap-1 text-body-sm text-charcoal">{t.certifications.map((c, i) => <li key={i}>{c.name}{c.issuer && <span className="text-steel"> · {c.issuer}</span>}</li>)}</ul>
+              <ul className="flex flex-col gap-1 text-body-sm text-charcoal">
+                {t.certifications.map((c, i) => (
+                  <li key={i}>
+                    <span className="text-steel">{achievementLabel[c.category] ?? 'Sertifikasi'}: </span>
+                    {c.name}
+                    {(c.category === 'organisasi' ? c.role : c.issuer) && <span className="text-steel"> · {c.category === 'organisasi' ? c.role : c.issuer}</span>}
+                  </li>
+                ))}
+              </ul>
             ) : (
               <p className="text-body-sm text-steel">Belum ada.</p>
             )}

@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Module, Param, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { AlumniDocumentType, CompanyDocumentType } from '@prisma/client';
+import { AchievementCategory, AlumniDocumentType, CompanyDocumentType } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsDate, IsEnum, IsOptional, IsString, IsUrl, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsDate, IsEnum, IsOptional, IsString, IsUrl, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { AppException, forbidden, notFound } from '../../common/app-exception';
 import { isUniversityScope } from '../../common/admin-scope';
 import { AuthUser, CurrentUser, Roles } from '../../common/decorators';
@@ -21,12 +21,34 @@ class AlumniDocumentDto {
   @IsOptional() @Transform(({ value }) => value === true || value === 'true') @IsBoolean() isPrimary?: boolean;
 }
 
+const emptyToUndefined = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || undefined : value);
+
+/**
+ * Satu entri di menu "Sertifikasi & pengalaman": sertifikasi, pelatihan, seminar, atau pengalaman organisasi.
+ * Kolom dipakai bersama: name = nama sertifikasi/kegiatan/organisasi, issuer = penerbit/penyelenggara,
+ * issuedAt/expiresAt = tanggal terbit & berlaku (sertifikasi) atau mulai & selesai (kegiatan/organisasi).
+ */
 class CertificationDto {
-  @IsString() @MinLength(2) @MaxLength(200) name: string;
-  @IsOptional() @IsString() @MaxLength(200) issuer?: string;
+  @IsOptional() @IsEnum(AchievementCategory, { message: 'Jenis tidak dikenal.' }) category: AchievementCategory = 'sertifikasi';
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(2, { message: 'Nama minimal 2 karakter.' })
+  @MaxLength(200)
+  name: string;
+  @IsOptional() @Transform(emptyToUndefined) @IsString() @MaxLength(200) issuer?: string;
+  /** Jabatan/peran, untuk pengalaman organisasi. */
+  @IsOptional() @Transform(emptyToUndefined) @IsString() @MaxLength(150) role?: string;
   @IsOptional() @Type(() => Date) @IsDate() issuedAt?: Date;
   @IsOptional() @Type(() => Date) @IsDate() expiresAt?: Date;
-  @IsOptional() @IsUrl() @MaxLength(255) credentialUrl?: string;
+  /**
+   * Wajib untuk sertifikasi, pelatihan, dan seminar (bukti sertifikat yang bisa dicek perusahaan, mis. Google Drive).
+   * Opsional untuk organisasi karena sering tidak ada dokumen publiknya.
+   */
+  @Transform(emptyToUndefined)
+  @ValidateIf((o: CertificationDto) => o.category !== 'organisasi' || o.credentialUrl !== undefined)
+  @MaxLength(255, { message: 'Tautan maksimal 255 karakter.' })
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] }, { message: 'Tautan bukti wajib diisi dan diawali https://' })
+  credentialUrl?: string;
 }
 
 class CompanyDocumentDto {
@@ -101,14 +123,15 @@ export class AlumniDocumentsController {
   @Get('certifications')
   async certifications(@CurrentUser() user: AuthUser) {
     const a = await this.alumni.forUser(user.id);
-    return this.prisma.alumniCertification.findMany({ where: { alumniId: a.id }, orderBy: { issuedAt: 'desc' } });
+    return this.prisma.alumniCertification.findMany({ where: { alumniId: a.id }, orderBy: [{ category: 'asc' }, { issuedAt: 'desc' }] });
   }
 
   @Post('certifications')
   async addCertification(@CurrentUser() user: AuthUser, @Body() dto: CertificationDto) {
     const a = await this.alumni.forUser(user.id);
     if (dto.issuedAt && dto.expiresAt && dto.expiresAt < dto.issuedAt) {
-      throw new AppException('VALIDATION_FAILED', 'Tanggal kedaluwarsa sebelum tanggal terbit.', HttpStatus.UNPROCESSABLE_ENTITY);
+      const what = dto.category === 'sertifikasi' ? 'Tanggal berlaku sampai sebelum tanggal terbit.' : 'Tanggal selesai sebelum tanggal mulai.';
+      throw new AppException('VALIDATION_FAILED', what, HttpStatus.UNPROCESSABLE_ENTITY);
     }
     return this.prisma.alumniCertification.create({ data: { ...dto, alumniId: a.id } });
   }
@@ -118,7 +141,7 @@ export class AlumniDocumentsController {
   async removeCertification(@CurrentUser() user: AuthUser, @Param('id', ParseBigIntPipe) id: bigint) {
     const a = await this.alumni.forUser(user.id);
     const { count } = await this.prisma.alumniCertification.deleteMany({ where: { id, alumniId: a.id } });
-    if (!count) throw notFound('Sertifikasi');
+    if (!count) throw notFound('Data sertifikasi/pengalaman');
   }
 }
 

@@ -2,15 +2,28 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CompanyStatus } from '@tracer/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { IconButton, RowActions } from '../../components/IconButton';
 import { CompanyBadge } from '../../components/status';
-import { Button, cx, EmptyState, ErrorState, Field, Loading, Meta, Modal, Mono, Notice, PageHeader, pillClass, pillCountClass, SearchInput, TableWrap, Textarea } from '../../components/ui';
+import { CreateAccountSection, CreateCompanyModal } from './CompanyCreateForms';
+import { Button, cx, EmptyState, ErrorState, Field, Loading, Meta, Modal, Notice, PageHeader, pillClass, pillCountClass, SearchInput, TableWrap, Textarea } from '../../components/ui';
 import { get, openSigned, post } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/format';
 import { companyStatusLabel } from '../../lib/labels';
 import type { AdminCompany } from '../../lib/types';
 
 type Filter = CompanyStatus | 'semua';
-const FILTERS: Filter[] = ['pending', 'approved', 'rejected', 'suspended', 'semua'];
+// 'draft' = sudah mendaftar tetapi belum mengajukan verifikasi; admin bisa memverifikasinya manual.
+const FILTERS: Filter[] = ['pending', 'draft', 'approved', 'rejected', 'suspended', 'semua'];
+const missingLabel: Record<string, string> = {
+  name: 'nama',
+  industry: 'bidang industri',
+  address: 'alamat',
+  city: 'kota',
+  province: 'provinsi',
+  contactName: 'nama kontak',
+  contactPhone: 'nomor kontak',
+  studyPrograms: 'prodi yang dibutuhkan',
+};
 type Action = 'approve' | 'reject' | 'suspend' | 'restore';
 const ACTION_LABEL: Record<Action, string> = { approve: 'Setujui perusahaan', reject: 'Tolak pengajuan', suspend: 'Suspend perusahaan', restore: 'Cabut suspend' };
 const memberRole: Record<string, string> = { owner: 'Pemilik akun', recruiter: 'Rekruter' };
@@ -22,6 +35,7 @@ export function CompaniesPage() {
   const [filter, setFilter] = useState<Filter>(urlQuery ? 'semua' : 'pending');
   const [q, setQ] = useState(urlQuery ?? '');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   // Pencarian topbar membuka halaman ini dengan ?q=; perusahaan yang dicari bisa berstatus apa saja.
   useEffect(() => {
     if (!urlQuery) return;
@@ -34,16 +48,17 @@ export function CompaniesPage() {
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return all.filter(
-      (c) => (filter === 'semua' || c.status === filter) && (!needle || [c.name, c.nib, c.city, c.industry].filter(Boolean).join(' ').toLowerCase().includes(needle)),
+      (c) => (filter === 'semua' || c.status === filter) && (!needle || [c.name, c.contactName, c.city, c.industry, ...c.studyPrograms.map((p) => p.studyProgram.name)].filter(Boolean).join(' ').toLowerCase().includes(needle)),
     );
   }, [all, filter, q]);
   const open = all.find((c) => c.id === openId) ?? null;
 
   return (
     <>
-      <PageHeader eyebrow="Mitra" title="Verifikasi perusahaan">
-        Perusahaan baru bisa memasang lowongan setelah disetujui. Penolakan dan suspend wajib disertai alasan yang terlihat oleh perusahaan.
+      <PageHeader eyebrow="Mitra" title="Verifikasi perusahaan" actions={<Button onClick={() => setCreating(true)}>Tambah perusahaan</Button>}>
+        Perusahaan baru bisa memasang lowongan setelah disetujui. Penolakan dan suspend wajib disertai alasan yang terlihat oleh perusahaan. Perusahaan yang Anda tambahkan sendiri langsung terverifikasi.
       </PageHeader>
+      <CreateCompanyModal open={creating} onClose={() => setCreating(false)} />
 
       <div className="mb-3 flex flex-col gap-3 rounded-xl border border-hairline bg-panel p-3 lg:flex-row lg:items-center lg:justify-between">
         <div role="group" aria-label="Filter status" className="flex gap-1 overflow-x-auto">
@@ -62,7 +77,7 @@ export function CompaniesPage() {
         </div>
         <div className="lg:w-80">
           <label htmlFor="cari-perusahaan" className="sr-only">Cari perusahaan</label>
-          <SearchInput id="cari-perusahaan" placeholder="Cari nama, NIB, atau kota" value={q} onChange={(e) => setQ(e.target.value)} />
+          <SearchInput id="cari-perusahaan" placeholder="Cari nama, kontak, kota, atau prodi" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       </div>
 
@@ -80,10 +95,9 @@ export function CompaniesPage() {
             <thead>
               <tr>
                 <th>Perusahaan</th>
-                <th>NIB</th>
                 <th>Lokasi</th>
-                <th>Penanggung jawab</th>
-                <th className="text-right">Dokumen</th>
+                <th>Korespondensi</th>
+                <th>Prodi dibutuhkan</th>
                 <th className="text-right">Lowongan</th>
                 <th>Status</th>
                 <th>Diperbarui</th>
@@ -92,31 +106,36 @@ export function CompaniesPage() {
             </thead>
             <tbody>
               {rows.map((c) => {
-                const owner = c.members[0]?.user;
                 return (
                   <tr key={c.id}>
                     <th scope="row" className="font-normal">
                       <span className="block font-medium text-ink">{c.name}</span>
                       <span className="block text-caption text-steel">{c.industry ?? 'Bidang belum diisi'}</span>
                     </th>
-                    <td>{c.nib ? <Mono>{c.nib}</Mono> : <span className="text-steel">—</span>}</td>
                     <td className="text-charcoal">{[c.city, c.province].filter(Boolean).join(', ') || '—'}</td>
                     <td>
-                      {owner ? (
+                      {c.contactName ? (
                         <>
-                          <span className="block text-ink">{owner.name}</span>
-                          <span className="block text-caption text-steel">{owner.email}</span>
+                          <span className="block text-ink">{c.contactName}</span>
+                          <span className="block text-caption text-steel">{c.contactPhone ?? c.contactEmail}</span>
                         </>
-                      ) : '—'}
+                      ) : <span className="text-steel">—</span>}
                     </td>
-                    <td className={cx('text-right tabular-nums', !c.documents.length && 'font-medium text-error')}>{c.documents.length}</td>
+                    <td className="max-w-[220px] text-charcoal">
+                      {c.studyPrograms.length ? c.studyPrograms.map((p) => p.studyProgram.name).join(', ') : <span className="text-steel">—</span>}
+                    </td>
                     <td className="text-right tabular-nums">{c._count.jobPostings}</td>
                     <td><CompanyBadge status={c.status} /></td>
                     <td className="whitespace-nowrap text-steel">{formatDate(c.updatedAt)}</td>
                     <td className="text-right">
-                      <Button variant={c.status === 'pending' ? 'primary' : 'secondary'} onClick={() => setOpenId(c.id)}>
-                        {c.status === 'pending' ? 'Tinjau' : 'Lihat detail'}
-                      </Button>
+                      <RowActions>
+                        <IconButton
+                          icon="eye"
+                          label={c.status === 'pending' ? 'Tinjau pengajuan' : 'Lihat detail'}
+                          tone={c.status === 'pending' ? 'primary' : 'neutral'}
+                          onClick={() => setOpenId(c.id)}
+                        />
+                      </RowActions>
                     </td>
                   </tr>
                 );
@@ -151,7 +170,20 @@ function CompanyDetail({ company: c, onClose }: { company: AdminCompany | null; 
     onClose();
   };
   const needsReason = pending === 'reject' || pending === 'suspend';
-  const actions: Action[] = !c ? [] : c.status === 'pending' ? ['approve', 'reject'] : c.status === 'approved' ? ['suspend'] : c.status === 'suspended' ? ['restore'] : [];
+  const actions: Action[] = !c
+    ? []
+    : c.status === 'pending'
+      ? ['approve', 'reject']
+      : c.status === 'draft' || c.status === 'rejected'
+        ? ['approve']
+        : c.status === 'approved'
+          ? ['suspend']
+          : c.status === 'suspended'
+            ? ['restore']
+            : [];
+  // Verifikasi manual: perusahaan belum/gagal mengajukan sendiri, admin memverifikasi langsung.
+  const manual = !!c && c.status !== 'pending';
+  const owner = c?.members.find((m) => m.role === 'owner')?.user ?? c?.members[0]?.user;
 
   return (
     <Modal
@@ -167,13 +199,13 @@ function CompanyDetail({ company: c, onClose }: { company: AdminCompany | null; 
           <>
             <Button variant="ghost" onClick={() => setPending(null)}>Batal</Button>
             <Button variant={needsReason ? 'danger' : 'primary'} busy={act.isPending} disabled={needsReason && !reason.trim()} onClick={() => act.mutate(pending)}>
-              {ACTION_LABEL[pending]}
+              {pending === 'approve' && manual ? 'Verifikasi manual' : ACTION_LABEL[pending]}
             </Button>
           </>
         ) : (
           actions.map((a) => (
             <Button key={a} variant={a === 'reject' || a === 'suspend' ? 'danger' : 'primary'} onClick={() => setPending(a)}>
-              {{ approve: 'Setujui', reject: 'Tolak', suspend: 'Suspend', restore: 'Cabut suspend' }[a]}
+              {a === 'approve' && manual ? 'Verifikasi manual' : { approve: 'Setujui', reject: 'Tolak', suspend: 'Suspend', restore: 'Cabut suspend' }[a]}
             </Button>
           ))
         ))
@@ -187,6 +219,17 @@ function CompanyDetail({ company: c, onClose }: { company: AdminCompany | null; 
                 <Field label={pending === 'reject' ? 'Alasan penolakan' : 'Alasan suspend'} hint="Dikirim ke perusahaan." required>
                   {(p) => <Textarea {...p} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} />}
                 </Field>
+              ) : pending === 'approve' && manual ? (
+                <>
+                  <p className="text-body-sm text-charcoal">
+                    Verifikasi {c.name} secara manual? Perusahaan langsung bisa memasang lowongan dan mengusulkan seminar, tanpa menunggu pengajuan dari mereka. Tindakan ini tercatat di riwayat verifikasi dan log audit.
+                  </p>
+                  <div className="mt-3">
+                    <Field label="Catatan (opsional)" hint="Mis. sudah dicek lewat telepon atau kunjungan. Ikut dikirim ke perusahaan.">
+                      {(p) => <Textarea {...p} value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={400} />}
+                    </Field>
+                  </div>
+                </>
               ) : (
                 <p className="text-body-sm text-charcoal">
                   {pending === 'approve' ? `Setujui ${c.name}? Perusahaan langsung bisa memasang lowongan.` : `Cabut suspend ${c.name}? Lowongan yang ditutup tidak dibuka otomatis.`}
@@ -199,11 +242,21 @@ function CompanyDetail({ company: c, onClose }: { company: AdminCompany | null; 
 
           {c.status === 'rejected' && c.rejectionReason && <Notice tone="warn" title="Alasan penolakan terakhir">{c.rejectionReason}</Notice>}
 
+          {c.status === 'draft' && (
+            <Notice tone="info" title="Sudah mendaftar, belum mengajukan verifikasi">
+              {c.missingForSubmit.length
+                ? `Profil belum lengkap: ${c.missingForSubmit.map((m) => missingLabel[m] ?? m).join(', ')}. `
+                : 'Profil sudah lengkap, tetapi belum diajukan. '}
+              {owner && !owner.emailVerifiedAt
+                ? 'Email pemilik akun belum diverifikasi; akun draf seperti ini dihapus otomatis 7 hari setelah mendaftar, kecuali Anda memverifikasinya manual.'
+                : 'Anda bisa memverifikasinya manual bila data perusahaan sudah Anda pastikan.'}
+            </Notice>
+          )}
+
           <section>
             <h3 className="eyebrow mb-3">Profil perusahaan</h3>
             <Meta
               items={[
-                ['NIB', c.nib ? <Mono key="nib">{c.nib}</Mono> : ''],
                 ['NPWP', c.npwp],
                 ['Alamat', c.address],
                 ['Kota / provinsi', [c.city, c.province].filter(Boolean).join(', ')],
@@ -217,8 +270,35 @@ function CompanyDetail({ company: c, onClose }: { company: AdminCompany | null; 
           </section>
 
           <section>
-            <h3 className="eyebrow mb-3">Dokumen legalitas</h3>
-            {c.documents.length ? (
+            <h3 className="eyebrow mb-3">Korespondensi</h3>
+            <Meta
+              items={[
+                ['Nama kontak', c.contactName],
+                ['Jabatan', c.contactPosition],
+                ['Telepon', c.contactPhone],
+                ['Email', c.contactEmail],
+              ]}
+            />
+          </section>
+
+          <section>
+            <h3 className="eyebrow mb-3">Prodi yang dibutuhkan</h3>
+            {c.studyPrograms.length ? (
+              <ul className="flex flex-wrap gap-2">
+                {c.studyPrograms.map((p) => (
+                  <li key={p.studyProgramId} className="rounded-full border border-hairline px-3 py-1 text-body-sm text-ink">
+                    {p.studyProgram.level} {p.studyProgram.name}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-body-sm text-steel">Belum memilih prodi.</p>
+            )}
+          </section>
+
+          {c.documents.length > 0 && (
+            <section>
+              <h3 className="eyebrow mb-3">Dokumen yang pernah diunggah</h3>
               <div className="flex flex-wrap gap-2">
                 {c.documents.map((d) => (
                   <Button key={d.id} variant="secondary" onClick={() => openSigned(`/admin/companies/${c.id}/documents/${d.id}/url`)}>
@@ -226,14 +306,14 @@ function CompanyDetail({ company: c, onClose }: { company: AdminCompany | null; 
                   </Button>
                 ))}
               </div>
-            ) : (
-              <p className="text-body-sm text-error">Belum ada dokumen. Pengajuan tanpa NIB atau akta sebaiknya ditolak.</p>
-            )}
-            <p className="mt-2 text-caption text-steel">Cocokkan NIB dengan data OSS sebelum menyetujui.</p>
-          </section>
+            </section>
+          )}
 
           <section>
             <h3 className="eyebrow mb-3">Anggota akun</h3>
+            {c.members.length === 0 ? (
+              <CreateAccountSection key={c.id} companyId={c.id} />
+            ) : (
             <TableWrap>
               <table className="data-table">
                 <thead><tr><th>Nama</th><th>Peran</th><th>Email</th><th>Telepon</th></tr></thead>
@@ -242,13 +322,21 @@ function CompanyDetail({ company: c, onClose }: { company: AdminCompany | null; 
                     <tr key={i}>
                       <th scope="row" className="font-medium text-ink">{m.user.name}</th>
                       <td>{memberRole[m.role] ?? m.role}</td>
-                      <td>{m.user.email ?? '—'}</td>
+                      <td>
+                        <span className="block">{m.user.email ?? '—'}</span>
+                        {m.user.email && (
+                          <span className={m.user.emailVerifiedAt ? 'block text-caption text-success' : 'block text-caption text-warn'}>
+                            {m.user.emailVerifiedAt ? 'Email terverifikasi' : 'Email belum diverifikasi'}
+                          </span>
+                        )}
+                      </td>
                       <td>{m.user.phone ?? '—'}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </TableWrap>
+            )}
           </section>
 
           <section>

@@ -51,6 +51,26 @@ export class NotificationsService {
     return result;
   }
 
+  /**
+   * Notifikasi in-app ke semua alumni berakun aktif, opsional hanya prodi tertentu.
+   * Sengaja tanpa email/WA: pengumuman massal tidak boleh membanjiri kanal berbayar (aturan reminder 1x/24 jam).
+   */
+  async notifyAlumni(input: Omit<NotificationInput, 'channels'>, opts: { studyProgramIds?: bigint[] } = {}) {
+    const rows = await this.prisma.alumni.findMany({
+      where: {
+        deletedAt: null,
+        userId: { not: null },
+        user: { status: 'active', deletedAt: null },
+        ...(opts.studyProgramIds ? { studyProgramId: { in: opts.studyProgramIds } } : {}),
+      },
+      select: { userId: true },
+    });
+    const ids = rows.map((r) => r.userId!);
+    let count = 0;
+    for (let i = 0; i < ids.length; i += 1000) count += (await this.notify(ids.slice(i, i + 1000), input)).count;
+    return { count };
+  }
+
   async list(userId: bigint) {
     const [items, unread] = await Promise.all([
       this.prisma.notification.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 50 }),

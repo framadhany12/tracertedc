@@ -237,6 +237,11 @@ export class ApplicationsService {
             studyProgram: { select: { name: true, level: true } },
             skills: { include: { skill: true } },
             careerEntries: { where: { deletedAt: null }, orderBy: { startDate: 'desc' } },
+            // Sertifikasi, pelatihan, seminar, dan pengalaman organisasi beserta tautan buktinya.
+            certifications: {
+              select: { id: true, category: true, name: true, issuer: true, role: true, issuedAt: true, expiresAt: true, credentialUrl: true },
+              orderBy: [{ category: 'asc' }, { issuedAt: 'desc' }],
+            },
           },
         },
         cvDocument: { select: { id: true, title: true } },

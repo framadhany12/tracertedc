@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
+import { MoneyInput } from '../../components/MoneyInput';
 import { cx, Input, Select, Textarea } from '../../components/ui';
 import { get } from '../../lib/api';
 import type { AnswerValue, Question } from '../../lib/types';
@@ -131,6 +132,16 @@ export function QuestionInput({ question: q, value, onChange, disabled, missing,
           </option>
         ))}
       </Select>
+    );
+  } else if (q.type === 'number' && q.mapsTo === 'salary_amount') {
+    // Nominal rupiah (F505): tampil dengan titik ribuan, tetap disimpan sebagai angka.
+    control = (
+      <MoneyInput
+        {...common}
+        placeholder="5.000.000"
+        value={value === null || value === undefined ? '' : String(value)}
+        onValueChange={(digits) => onChange(digits === '' ? null : Number(digits))}
+      />
     );
   } else if (q.type === 'long_text') {
     control = <Textarea {...common} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} rows={4} />;

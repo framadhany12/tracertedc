@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { KeyboardEvent, ReactNode, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { PartnerInfoNotice } from '../../components/PartnerInfoNotice';
 import { BarList, ChartCard, DonutChart, TrendChart } from '../../components/stats/Charts';
 import { ProgressSection, YearSelect, yearText } from '../../components/stats/ProgressSection';
 import { CountStat } from '../../components/stats/StatParts';
@@ -32,7 +33,7 @@ function Tabs({ value, onChange }: { value: Tab; onChange: (t: Tab) => void }) {
     refs.current[next]?.focus();
   };
   return (
-    <div role="tablist" aria-label="Bagian dasbor" className="inline-flex max-w-full overflow-x-auto rounded-full border border-hairline bg-panel p-1">
+    <div role="tablist" aria-label="Bagian Dashboard" className="inline-flex max-w-full overflow-x-auto rounded-full border border-hairline bg-panel p-1">
       {TABS.map((t, i) => (
         <button
           key={t.id}
@@ -93,6 +94,7 @@ export function StatisticsPage() {
           ? `Statistik tracer study, hanya program studi dalam cakupan akun Anda, ${yearText(d?.year ?? null)}.`
           : `Statistik tracer study seluruh alumni Politeknik TEDC, ${yearText(d?.year ?? null)}. Angka diperbarui paling lambat 1 menit.`}
       </PageHeader>
+      <PartnerInfoNotice className="mb-6" />
 
       {q.isPending ? (
         <Loading what="statistik" />

@@ -30,6 +30,14 @@ class StudyProgramDto {
   @IsString() @Matches(/^\d{5}$/, { message: 'Kode prodi PDDikti 5 digit.' }) pddiktiCode: string;
   @IsString() @MinLength(3) @MaxLength(150) name: string;
   @IsEnum(StudyProgramLevel, { message: 'Jenjang harus D3 atau D4.' }) level: StudyProgramLevel;
+  /** Jurusan yang menaungi prodi ini (wajib). */
+  @BigIntField() departmentId: bigint;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+}
+
+class DepartmentDto {
+  @IsString() @MinLength(3, { message: 'Nama jurusan minimal 3 karakter.' }) @MaxLength(150) name: string;
+  @IsOptional() @IsString() @MaxLength(20) code?: string | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 
@@ -54,15 +62,31 @@ class WageDto {
 class ScopeDto {
   @IsEnum(AdminScopeLevel) scopeLevel: AdminScopeLevel;
   @IsOptional() @Transform(toBigInt) studyProgramId?: bigint;
+  @IsOptional() @Transform(toBigInt) departmentId?: bigint;
 }
 
 class ScopesDto {
   @IsArray() @ArrayMinSize(1) @ValidateNested({ each: true }) @Type(() => ScopeDto) scopes: ScopeDto[];
 }
 
+class AdminPasswordDto {
+  @IsString()
+  @MinLength(8, { message: 'Kata sandi minimal 8 karakter.' })
+  @MaxLength(100)
+  @Matches(/(?=.*[A-Za-z])(?=.*\d)/, { message: 'Kata sandi harus memuat huruf dan angka.' })
+  password: string;
+}
+
 class AdminDto extends ScopesDto {
   @IsString() @MinLength(3) @MaxLength(150) name: string;
   @IsEmail() email: string;
+  /** Diisi = verifikasi manual: akun langsung aktif dengan sandi sementara (tanpa email aktivasi). */
+  @IsOptional()
+  @IsString()
+  @MinLength(8, { message: 'Kata sandi minimal 8 karakter.' })
+  @MaxLength(100)
+  @Matches(/(?=.*[A-Za-z])(?=.*\d)/, { message: 'Kata sandi harus memuat huruf dan angka.' })
+  password?: string;
 }
 
 class StatusDto {
@@ -93,6 +117,11 @@ export class SuperAdminController {
   @Get('dashboard') dashboard() { return this.svc.dashboard(); }
   @Get('messages/failed') failedMessages() { return this.svc.failedMessages(); }
 
+  @Get('departments') departments() { return this.svc.departments(); }
+  @Post('departments') createDepartment(@CurrentUser() u: AuthUser, @Body() d: DepartmentDto, @ReqMeta() m: RequestMeta) { return this.svc.saveDepartment(u, null, d, m); }
+  @Put('departments/:id') updateDepartment(@CurrentUser() u: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @Body() d: DepartmentDto, @ReqMeta() m: RequestMeta) { return this.svc.saveDepartment(u, id, d, m); }
+  @Delete('departments/:id') removeDepartment(@CurrentUser() u: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @ReqMeta() m: RequestMeta) { return this.svc.removeDepartment(u, id, m); }
+
   @Get('study-programs') studyPrograms() { return this.svc.studyPrograms(); }
   @Post('study-programs') createProgram(@CurrentUser() u: AuthUser, @Body() d: StudyProgramDto, @ReqMeta() m: RequestMeta) { return this.svc.saveStudyProgram(u, null, d, m); }
   @Put('study-programs/:id') updateProgram(@CurrentUser() u: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @Body() d: StudyProgramDto, @ReqMeta() m: RequestMeta) { return this.svc.saveStudyProgram(u, id, d, m); }
@@ -115,6 +144,8 @@ export class SuperAdminController {
   @Get('admins') admins() { return this.svc.admins(); }
   @Post('admins') createAdmin(@CurrentUser() u: AuthUser, @Body() d: AdminDto, @ReqMeta() m: RequestMeta) { return this.svc.createAdmin(u, d, m); }
   @Put('admins/:id/scopes') scopes(@CurrentUser() u: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @Body() d: ScopesDto, @ReqMeta() m: RequestMeta) { return this.svc.setScopes(u, id, d.scopes, m); }
+  @Put('admins/:id/password') setPassword(@CurrentUser() u: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @Body() d: AdminPasswordDto, @ReqMeta() m: RequestMeta) { return this.svc.setAdminPassword(u, id, d.password, m); }
+  @Delete('admins/:id') removeAdmin(@CurrentUser() u: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @ReqMeta() m: RequestMeta) { return this.svc.removeAdmin(u, id, m); }
   @Post('users/:id/status') status(@CurrentUser() u: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @Body() d: StatusDto, @ReqMeta() m: RequestMeta) { return this.svc.setStatus(u, id, d.suspended, m); }
 
   @Get('settings') settings() { return this.svc.settingsList(); }

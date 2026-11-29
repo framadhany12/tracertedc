@@ -341,15 +341,18 @@ Akun yang tidak diverifikasi dalam 7 hari akan dihapus.`],
   }
 
   // ---- perusahaan: satu approved dengan loker, satu menunggu verifikasi
-  const employer = async (email: string, name: string, company: { name: string; nib: string; status: 'approved' | 'pending' }) => {
+  const employer = async (email: string, name: string, company: { name: string; status: 'approved' | 'pending' }) => {
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) return prisma.companyUser.findUniqueOrThrow({ where: { userId: existing.id }, include: { company: true } });
     const user = await prisma.user.create({ data: { name, email, password: demoHash, role: 'employer', status: 'active' } });
     const created = await prisma.company.create({
       data: {
         name: company.name,
-        nib: company.nib,
         industry: 'Teknologi Informasi',
+        contactName: name,
+        contactPosition: 'HR Manager',
+        contactEmail: email,
+        contactPhone: '6281200000000',
         address: 'Alamat contoh',
         city: 'Jakarta Selatan',
         province: 'DKI Jakarta',
@@ -359,6 +362,8 @@ Akun yang tidak diverifikasi dalam 7 hari akan dihapus.`],
       },
     });
     await prisma.companyUser.create({ data: { companyId: created.id, userId: user.id, role: 'owner' } });
+    const someProgram = await prisma.studyProgram.findFirst({ where: { isActive: true, deletedAt: null }, orderBy: { id: 'asc' } });
+    if (someProgram) await prisma.companyStudyProgram.create({ data: { companyId: created.id, studyProgramId: someProgram.id } });
     await prisma.companyVerificationLog.create({ data: { companyId: created.id, fromStatus: 'draft', toStatus: 'pending', actorId: user.id } });
     if (company.status === 'approved') {
       await prisma.companyVerificationLog.create({ data: { companyId: created.id, fromStatus: 'pending', toStatus: 'approved', actorId: adminUniv.id } });
@@ -366,8 +371,8 @@ Akun yang tidak diverifikasi dalam 7 hari akan dihapus.`],
     return prisma.companyUser.findUniqueOrThrow({ where: { userId: user.id }, include: { company: true } });
   };
 
-  const mitra = await employer('hr@mitra.contoh.id', 'Contoh HR Mitra', { name: 'PT Contoh Mitra Digital', nib: '0000000000001', status: 'approved' });
-  await employer('pic@pengaju.contoh.id', 'Contoh PIC Pengaju', { name: 'CV Contoh Pengaju', nib: '0000000000002', status: 'pending' });
+  const mitra = await employer('hr@mitra.contoh.id', 'Contoh HR Mitra', { name: 'PT Contoh Mitra Digital', status: 'approved' });
+  await employer('pic@pengaju.contoh.id', 'Contoh PIC Pengaju', { name: 'CV Contoh Pengaju', status: 'pending' });
 
   if (!(await prisma.jobPosting.count({ where: { companyId: mitra.companyId } }))) {
     const deadline = new Date(new Date(now + 30 * day).toISOString().slice(0, 10));

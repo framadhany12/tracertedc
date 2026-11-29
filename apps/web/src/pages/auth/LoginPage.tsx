@@ -63,7 +63,7 @@ export function LoginForm({ compact = false }: { compact?: boolean }) {
     {!challenge ? (
       <>
         {compact ? <h2 className="text-h4">Masuk</h2> : <h1 className="text-h4 sm:text-h3">Masuk ke Tracer Study</h1>}
-        <p className="mt-2 text-body-md text-steel">Sistem mengarahkan Anda ke kuesioner, job portal, atau dasbor sesuai jenis akun.</p>
+        <p className="mt-2 text-body-md text-steel">Sistem mengarahkan Anda ke kuesioner, job portal, atau Dashboard sesuai jenis akun.</p>
         <form className="mt-8 flex flex-col gap-5" onSubmit={onPassword} noValidate>
           <Field label="NIM atau email" required>
             {(p) => <Input {...p} value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" placeholder="NIM atau nama@email.com" />}

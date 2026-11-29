@@ -6,6 +6,7 @@ import { get } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { todayLabel } from '../lib/dayLabel';
 import { useRealtime } from '../lib/realtime';
+import { useAccreditation } from '../lib/siteInfo';
 import { Brand } from './Brand';
 import { Icon } from './icons';
 import { navFor, roleLabel } from './nav';
@@ -24,19 +25,41 @@ const initials = (name: string) =>
 type Counts = Record<'notifications' | 'messages', number>;
 
 function NavList({ user, counts, compact }: { user: MeResponse; counts: Counts; compact: boolean }) {
+  const accreditation = useAccreditation();
   return (
     <nav aria-label="Navigasi utama" className="flex flex-col gap-5">
-      {navFor(user).map((group) => (
+      {navFor(user, { accreditationUrl: accreditation.data?.url }).map((group) => (
         <div key={group.title}>
           {compact ? <hr className="mx-3 mb-2 border-hairline-soft" /> : <p className="eyebrow px-3 pb-2">{group.title}</p>}
           <ul className="flex flex-col gap-0.5">
             {group.items.map((item) => {
               const count = item.badge ? counts[item.badge] : 0;
+              if (item.href) {
+                return (
+                  <li key={item.to}>
+                    <a
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={compact ? item.label : undefined}
+                      className={cx(
+                        'flex min-h-11 items-center gap-3 rounded-md text-body-sm text-steel transition-colors hover:bg-surface hover:text-ink lg:min-h-10',
+                        compact ? 'justify-center px-0' : 'px-3',
+                      )}
+                    >
+                      <Icon name={item.icon} className="h-5 w-5 shrink-0" />
+                      <span className={compact ? 'sr-only' : 'flex-1 truncate'}>{item.label}</span>
+                      {!compact && <Icon name="external" className="h-4 w-4 text-muted" />}
+                      <span className="sr-only"> (membuka tab baru)</span>
+                    </a>
+                  </li>
+                );
+              }
               return (
                 <li key={item.to}>
                   <NavLink
                     to={item.to}
-                    end={item.to === '/rekrutmen'}
+                    end={item.to === '/rekrutmen' || item.to === '/perusahaan'}
                     title={compact ? item.label : undefined}
                     className={({ isActive }) =>
                       cx(

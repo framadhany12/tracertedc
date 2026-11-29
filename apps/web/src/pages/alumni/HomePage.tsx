@@ -1,4 +1,5 @@
 import { useQuery, UseQueryResult } from '@tanstack/react-query';
+import { CampusContacts } from '../../components/CampusContacts';
 import { ApplicationBadge, TracerBadge } from '../../components/status';
 import { CountStat } from '../../components/stats/StatParts';
 import { ButtonLink, Card, ErrorState, Loading, Notice, PageHeader } from '../../components/ui';
@@ -110,6 +111,7 @@ export function HomePage() {
             {t.response && <div className="mt-3"><TracerBadge status={t.response.status} /></div>}
           </Card>
         )}
+        <CampusContacts compact />
       </aside>
     </div>
   );

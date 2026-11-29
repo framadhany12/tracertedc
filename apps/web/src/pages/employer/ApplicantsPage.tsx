@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ApplicationStatus } from '@tracer/shared';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { IconLink, RowActions } from '../../components/IconButton';
 import { ApplicationBadge, JobBadge } from '../../components/status';
 import { Badge, ButtonLink, cx, EmptyState, ErrorState, Loading, PageHeader, pillClass, pillCountClass, SearchInput, TableWrap } from '../../components/ui';
 import { get } from '../../lib/api';
@@ -101,7 +102,7 @@ export function ApplicantsPage() {
                   <td>{a.meetsRequirements ? <Badge tone="success">Sesuai</Badge> : <Badge tone="warn">Di luar kualifikasi</Badge>}</td>
                   <td><ApplicationBadge status={a.status} /></td>
                   <td className="whitespace-nowrap text-steel">{formatDate(a.createdAt)}</td>
-                  <td className="text-right"><ButtonLink to={`/rekrutmen/lamaran/${a.id}`} variant={a.status === 'applied' ? 'primary' : 'secondary'}>{a.status === 'applied' ? 'Tinjau' : 'Buka'}</ButtonLink></td>
+                  <td className="text-right"><RowActions><IconLink to={`/rekrutmen/lamaran/${a.id}`} icon="eye" label={a.status === 'applied' ? 'Tinjau lamaran' : 'Buka lamaran'} tone={a.status === 'applied' ? 'primary' : 'neutral'} /></RowActions></td>
                 </tr>
               ))}
             </tbody>

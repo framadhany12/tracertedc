@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { SeminarCard } from '../../components/seminar/SeminarCard';
 import { CountStat, percentText, ProgressBar } from '../../components/stats/StatParts';
 import { ButtonLink, cx } from '../../components/ui';
+import { get } from '../../lib/api';
 import { homePathFor, useAuth } from '../../lib/auth';
 import { useReveal } from '../../lib/motion';
+import type { PublicSeminar } from '../../lib/types';
 import { LoginForm } from '../auth/LoginPage';
 import { PublicLayout } from './PublicLayout';
 import { publicStatsQuery } from './PublicStatsPage';
@@ -35,7 +38,7 @@ export function LandingPage() {
               <>
                 <h2 className="text-h4">Halo, {user.name}</h2>
                 <p className="mt-2 text-body-md text-steel">Anda sudah masuk.</p>
-                <ButtonLink to={homePathFor(user)} className="mt-6 w-full">Buka dasbor</ButtonLink>
+                <ButtonLink to={homePathFor(user)} className="mt-6 w-full">Buka Dashboard</ButtonLink>
               </>
             ) : (
               <LoginForm compact />
@@ -45,6 +48,10 @@ export function LandingPage() {
       </section>
 
       <StatsStrip />
+
+      <OpportunitiesStrip />
+
+      <SeminarStrip />
 
       <HowItWorks />
 
@@ -60,6 +67,97 @@ export function LandingPage() {
         </div>
       </section>
     </PublicLayout>
+  );
+}
+
+/** Pintu masuk ke halaman publik Loker & Rekrutmen dan Seminar. */
+function OpportunitiesStrip() {
+  const { ref, visible } = useReveal<HTMLElement>();
+  const items = [
+    {
+      to: '/loker',
+      eyebrow: 'Loker & Rekrutmen',
+      title: 'Lowongan dari perusahaan mitra terverifikasi',
+      body: 'Lihat perusahaan, bidang usahanya, dan lulusan prodi yang dicari. Alumni masuk ke akun untuk melamar.',
+      cta: 'Lihat lowongan',
+    },
+    {
+      to: '/seminar',
+      eyebrow: 'Seminar',
+      title: 'Seminar dan kelas karier untuk umum',
+      body: 'Terbuka untuk alumni, mahasiswa, perusahaan, dan masyarakat. Daftar cukup dengan nama dan email.',
+      cta: 'Lihat jadwal seminar',
+    },
+  ];
+  return (
+    <section ref={ref} aria-label="Loker dan seminar" className={cx('reveal mx-auto max-w-[1200px] px-4 pt-16 sm:px-6 lg:pt-24', visible && 'is-visible')}>
+      <div className="grid gap-6 md:grid-cols-2">
+        {items.map((it) => (
+          <div key={it.to} className="flex flex-col rounded-xl border border-hairline bg-panel p-6 sm:p-8">
+            <p className="text-body-sm font-medium text-brand-deep">{it.eyebrow}</p>
+            <h2 className="mt-2 text-h4">{it.title}</h2>
+            <p className="mt-2 text-body-md text-charcoal">{it.body}</p>
+            <div className="mt-6">
+              <ButtonLink to={it.to} variant="secondary">{it.cta}</ButtonLink>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Seminar terdekat plus riwayat seminar yang sudah terlaksana, sebagai rekam jejak kegiatan kampus. */
+function SeminarStrip() {
+  const q = useQuery({ queryKey: ['public-seminars'], queryFn: () => get<PublicSeminar[]>('/public/seminars') });
+  const { ref, visible } = useReveal<HTMLElement>();
+  const all = q.data ?? [];
+  // Satu baris penuh (5 kartu) per kelompok di layar lebar.
+  const upcoming = all.filter((s) => s.phase !== 'completed').slice(0, 5);
+  const past = all.filter((s) => s.phase === 'completed').slice(0, 5);
+  if (q.isError || (q.data && !upcoming.length && !past.length)) return null;
+  return (
+    <section id="seminar" ref={ref} aria-labelledby="seminar-title" className={cx('reveal mx-auto max-w-[1200px] scroll-mt-20 px-4 pt-16 sm:px-6 lg:pt-24', visible && 'is-visible')}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <h2 id="seminar-title" className="text-h3 sm:text-h2">Seminar</h2>
+        <Link to="/seminar" className="inline-flex min-h-11 items-center text-body-sm font-medium text-brand-strong underline underline-offset-4">
+          Lihat semua seminar
+        </Link>
+      </div>
+      {!q.data ? (
+        <p className="mt-6 text-body-sm text-steel">Memuat seminar…</p>
+      ) : (
+        <>
+          {upcoming.length > 0 && (
+            <>
+              <h3 className="mt-8 text-h5">Akan datang</h3>
+              <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                {upcoming.map((s) => (
+                  <li key={s.id}>
+                    <SeminarCard compact seminar={s} headingLevel="h4" action={s.registrationOpen ? <ButtonLink to="/seminar" className="w-full">Daftar</ButtonLink> : undefined} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {past.length > 0 && (
+            <>
+              <h3 className="mt-10 text-h5">Telah dilaksanakan</h3>
+              <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                {past.map((s) => (
+                  <li key={s.id}>
+                    <SeminarCard compact seminar={s} headingLevel="h4" />
+                  </li>
+                ))}
+              </ul>
+              <Link to="/seminar#riwayat" className="mt-4 inline-flex min-h-11 items-center text-body-sm font-medium text-brand-strong underline underline-offset-4">
+                Lihat riwayat seminar lainnya
+              </Link>
+            </>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -89,7 +187,7 @@ function HowItWorks() {
         <div>
           <h3 className="text-h5">Perusahaan</h3>
           <p className="mt-4 text-body-md text-charcoal">
-            Daftarkan perusahaan, unggah NIB atau akta, lalu tunggu verifikasi admin kampus. Setelah disetujui, pasang lowongan, kelola pelamar per tahap, dan cari talenta berdasarkan prodi dan keahlian.
+            Daftarkan perusahaan, lengkapi profil dan prodi yang dibutuhkan, lalu tunggu verifikasi admin kampus. Setelah disetujui, pasang lowongan, kelola pelamar per tahap, dan cari talenta berdasarkan prodi dan keahlian.
           </p>
         </div>
         <div>

@@ -4,7 +4,7 @@ import { Button, Card, Field, Input, Notice } from '../../components/ui';
 import { post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 
-const empty = { picName: '', email: '', phone: '', password: '', companyName: '', nib: '' };
+const empty = { picName: '', email: '', phone: '', password: '', companyName: '' };
 
 export function RegisterEmployerPage() {
   const { login } = useAuth();
@@ -19,7 +19,7 @@ export function RegisterEmployerPage() {
     setError(null);
     setBusy(true);
     try {
-      await post('/employer/register', { ...form, phone: form.phone || undefined, nib: form.nib || undefined });
+      await post('/employer/register', { ...form, phone: form.phone || undefined });
       await login(form.email, form.password);
       navigate('/perusahaan', { replace: true });
     } catch (err) {
@@ -37,15 +37,12 @@ export function RegisterEmployerPage() {
         </Link>
         <h1 className="mt-4 text-h4 sm:text-h3">Daftarkan perusahaan</h1>
         <p className="mt-2 text-body-md text-steel">
-          Setelah mendaftar, lengkapi profil perusahaan dan ajukan verifikasi. Lowongan bisa dipasang setelah admin kampus menyetujui.
+          Setelah mendaftar, lengkapi profil, kontak korespondensi, dan prodi yang dibutuhkan, lalu ajukan verifikasi. Lowongan bisa dipasang setelah admin kampus menyetujui.
         </p>
         <Card className="mt-6">
           <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
             <Field label="Nama perusahaan" required>
               {(p) => <Input {...p} value={form.companyName} onChange={set('companyName')} autoComplete="organization" />}
-            </Field>
-            <Field label="NIB" hint="13 digit Nomor Induk Berusaha. Satu NIB hanya untuk satu akun perusahaan.">
-              {(p) => <Input {...p} value={form.nib} onChange={set('nib')} inputMode="numeric" maxLength={13} />}
             </Field>
             <Field label="Nama penanggung jawab" required>
               {(p) => <Input {...p} value={form.picName} onChange={set('picName')} autoComplete="name" />}

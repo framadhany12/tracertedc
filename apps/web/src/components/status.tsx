@@ -1,11 +1,11 @@
 import type { ApplicationStatus, CompanyStatus, JobStatus, TracerStatus } from '@tracer/shared';
 import { useNavigate } from 'react-router-dom';
-import { applicationStatusLabel, companyStatusLabel, jobStatusLabel, tracerStatusLabel } from '../lib/labels';
+import { applicationStatusLabel, companyStatusLabel, cooperationStatusLabel, jobStatusLabel, tracerStatusLabel } from '../lib/labels';
 import { Badge, ButtonLink, Notice, PageHeader } from './ui';
 
 const appTone = { applied: 'neutral', reviewed: 'info', interview: 'warn', hired: 'success', rejected: 'error', withdrawn: 'neutral' } as const;
 const companyTone = { draft: 'neutral', pending: 'warn', approved: 'success', rejected: 'error', suspended: 'error' } as const;
-const jobTone = { draft: 'neutral', published: 'success', closed: 'neutral' } as const;
+const jobTone = { draft: 'neutral', pending: 'warn', rejected: 'error', published: 'success', closed: 'neutral' } as const;
 const tracerTone = { belum_mengisi: 'error', sedang_mengisi: 'warn', selesai: 'success' } as const;
 
 export const ApplicationBadge = ({ status }: { status: ApplicationStatus }) => (
@@ -13,6 +13,10 @@ export const ApplicationBadge = ({ status }: { status: ApplicationStatus }) => (
 );
 export const CompanyBadge = ({ status }: { status: CompanyStatus }) => (
   <Badge tone={companyTone[status]}>{companyStatusLabel[status]}</Badge>
+);
+const cooperationTone = { submitted: 'warn', in_review: 'info', accepted: 'success', rejected: 'error', cancelled: 'neutral' } as const;
+export const CooperationBadge = ({ status }: { status: keyof typeof cooperationTone }) => (
+  <Badge tone={cooperationTone[status]}>{cooperationStatusLabel[status]}</Badge>
 );
 export const JobBadge = ({ status }: { status: JobStatus }) => <Badge tone={jobTone[status]}>{jobStatusLabel[status]}</Badge>;
 export const TracerBadge = ({ status }: { status: TracerStatus }) => <Badge tone={tracerTone[status]}>{tracerStatusLabel[status]}</Badge>;

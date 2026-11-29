@@ -3,6 +3,8 @@ import type { IconName } from './icons';
 
 export interface NavItem {
   to: string;
+  /** Tautan ke situs luar (dibuka di tab baru), mis. halaman akreditasi. */
+  href?: string;
   label: string;
   icon: IconName;
   locked?: boolean;
@@ -11,7 +13,7 @@ export interface NavItem {
 
 export type NavGroup = { title: string; items: NavItem[] };
 
-export function navFor(user: MeResponse): NavGroup[] {
+export function navFor(user: MeResponse, site: { accreditationUrl?: string | null } = {}): NavGroup[] {
   const account: NavGroup = { title: 'Akun', items: [{ to: '/notifikasi', label: 'Notifikasi', icon: 'bell', badge: 'notifications' }] };
   if (user.twoFactorSetupRequired || user.mustChangePassword) return [{ title: 'Akun', items: [{ to: '/keamanan', label: 'Keamanan akun', icon: 'lock' }] }];
 
@@ -31,9 +33,17 @@ export function navFor(user: MeResponse): NavGroup[] {
           { to: '/lowongan', label: 'Lowongan', icon: 'briefcase', locked },
           { to: '/undangan', label: 'Undangan perusahaan', icon: 'inbox', locked },
           { to: '/lamaran', label: 'Lamaran saya', icon: 'send', locked },
+          { to: '/seminar-alumni', label: 'Seminar', icon: 'calendar' },
           { to: '/pesan', label: 'Pesan', icon: 'chat', badge: 'messages' },
           { to: '/karier', label: 'Riwayat karier', icon: 'timeline' },
           { to: '/profil', label: 'Profil & dokumen', icon: 'user' },
+        ],
+      },
+      {
+        title: 'Kampus',
+        items: [
+          { to: '/kontak', label: 'Kontak kampus', icon: 'phone' },
+          ...(site.accreditationUrl ? [{ to: 'akreditasi', href: site.accreditationUrl, label: 'Akreditasi', icon: 'award' as const }] : []),
         ],
       },
       { ...account, items: [...account.items, { to: '/privasi', label: 'Privasi data', icon: 'shield' }] },
@@ -42,7 +52,15 @@ export function navFor(user: MeResponse): NavGroup[] {
   if (user.role === 'employer') {
     const locked = user.companyStatus !== 'approved';
     return [
-      { title: 'Perusahaan', items: [{ to: '/perusahaan', label: 'Profil & verifikasi', icon: 'building' }] },
+      {
+        title: 'Perusahaan',
+        items: [
+          { to: '/perusahaan', label: 'Profil & verifikasi', icon: 'building' },
+          { to: '/perusahaan/kerja-sama', label: 'Pengajuan kerja sama', icon: 'handshake', locked },
+          { to: '/perusahaan/seminar', label: 'Seminar', icon: 'calendar', locked },
+          { to: '/kontak', label: 'Kontak kampus', icon: 'phone' },
+        ],
+      },
       {
         title: 'Rekrutmen',
         items: [
@@ -60,7 +78,7 @@ export function navFor(user: MeResponse): NavGroup[] {
     {
       title: 'Tracer study',
       items: [
-        { to: '/admin/statistik', label: 'Dasbor statistik', icon: 'chart' },
+        { to: '/admin/statistik', label: 'Dashboard statistik', icon: 'chart' },
         { to: '/admin/monitoring', label: 'Monitoring pengisian', icon: 'activity' },
         ...(univ
           ? [
@@ -75,7 +93,16 @@ export function navFor(user: MeResponse): NavGroup[] {
       title: 'Alumni',
       items: [
         { to: '/admin/alumni', label: 'Data & akun alumni', icon: 'database' },
+        { to: '/admin/karier-alumni', label: 'Karier alumni', icon: 'users' },
         { to: '/admin/impor', label: 'Impor data', icon: 'upload' },
+      ],
+    },
+    {
+      // Untuk admin jurusan/prodi: info lowongan & seminar sesuai prodinya. Admin universitas mengelola keduanya di grup Mitra.
+      title: 'Karier & kegiatan',
+      items: [
+        { to: '/admin/lowongan-prodi', label: 'Lowongan & rekrutmen', icon: 'briefcase' },
+        ...(univ ? [] : [{ to: '/admin/info-seminar', label: 'Seminar', icon: 'calendar' as const }]),
       ],
     },
     ...(univ
@@ -84,6 +111,9 @@ export function navFor(user: MeResponse): NavGroup[] {
             title: 'Mitra',
             items: [
               { to: '/admin/perusahaan', label: 'Verifikasi perusahaan', icon: 'check' as const },
+              { to: '/admin/lowongan', label: 'Verifikasi lowongan', icon: 'briefcase' as const },
+              { to: '/admin/kerja-sama', label: 'Pengajuan kerja sama', icon: 'handshake' as const },
+              { to: '/admin/seminar', label: 'Seminar', icon: 'calendar' as const },
               { to: '/admin/laporan-pesan', label: 'Laporan pesan', icon: 'flag' as const },
             ],
           },
@@ -95,10 +125,12 @@ export function navFor(user: MeResponse): NavGroup[] {
       title: 'Sistem',
       items: [
         { to: '/super/dasbor', label: 'Kesehatan sistem', icon: 'server' },
-        { to: '/super/jurusan', label: 'Jurusan', icon: 'building' },
+        { to: '/super/jurusan', label: 'Jurusan & prodi', icon: 'building' },
+        { to: '/super/loker', label: 'Loker & rekrutmen', icon: 'briefcase' },
         { to: '/super/master', label: 'Master data', icon: 'sliders' },
         { to: '/super/admin', label: 'Admin & cakupan', icon: 'key' },
         { to: '/super/pengaturan', label: 'Pengaturan & template', icon: 'settings' },
+        { to: '/super/kontak', label: 'Kontak & akreditasi', icon: 'phone' },
         { to: '/super/pemetaan-ekspor', label: 'Pemetaan ekspor', icon: 'map' },
         { to: '/super/audit', label: 'Log audit', icon: 'scroll' },
       ],

@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { IconButton, RowActions } from '../../components/IconButton';
 import { Badge, Button, Checkbox, EmptyState, ErrorState, Field, Input, Loading, Modal, Mono, Notice, PageHeader, SearchInput, Select } from '../../components/ui';
 import { get, post } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
@@ -179,7 +180,9 @@ export function AlumniPage() {
                       <td>{last ? <><span className={last.status === 'failed' ? 'text-error' : 'text-charcoal'}>{last.channel} · {last.status}</span><span className="block text-caption text-steel">{formatDateTime(last.createdAt)}</span></> : '—'}</td>
                       <td className="text-right">
                         {a.user?.status !== 'suspended' && (
-                          <Button variant="ghost" onClick={() => setActivating(a)}>{a.user?.status === 'active' ? 'Atur sandi' : 'Aktivasi manual'}</Button>
+                          <RowActions>
+                            <IconButton icon="key" label={a.user?.status === 'active' ? 'Atur sandi' : 'Aktivasi manual'} onClick={() => setActivating(a)} />
+                          </RowActions>
                         )}
                       </td>
                     </tr>

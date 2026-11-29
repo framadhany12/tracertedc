@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { IconButton, IconLink, RowActions } from '../../components/IconButton';
 import { Badge, Button, ButtonLink, Checkbox, EmptyState, ErrorState, Field, Input, Loading, Modal, Mono, Notice, PageHeader, Select, TableWrap, Textarea } from '../../components/ui';
 import { del, get, post, put } from '../../lib/api';
 import type { Question, QuestionType, Section } from '../../lib/types';
@@ -85,7 +86,7 @@ export function QuestionnairesPage() {
                   <td className="text-right tabular-nums">{q._count.questions}</td>
                   <td className="text-right tabular-nums">{q._count.tracerPeriods}</td>
                   <td>{q.isLocked ? <Badge>Terkunci</Badge> : <Badge tone="info">Bisa diubah</Badge>}</td>
-                  <td className="text-right"><ButtonLink to={`/admin/kuesioner/${q.id}`} variant="secondary">{q.isLocked ? 'Lihat' : 'Ubah'}</ButtonLink></td>
+                  <td className="text-right"><RowActions><IconLink to={`/admin/kuesioner/${q.id}`} icon={q.isLocked ? 'eye' : 'pencil'} label={q.isLocked ? 'Lihat kuesioner' : 'Ubah kuesioner'} /></RowActions></td>
                 </tr>
               ))}
             </tbody>
@@ -221,11 +222,11 @@ function SectionBlock({ section: s, index, total, locked, allQuestions, onChange
           {s.description && <p className="text-body-sm text-steel">{s.description}</p>}
         </div>
         {!locked && (
-          <div className="flex flex-wrap gap-1">
-            <Button variant="ghost" disabled={index === 0} onClick={() => onMove(index, -1)} aria-label={`Naikkan bagian ${s.title}`}>Naik</Button>
-            <Button variant="ghost" disabled={index === total - 1} onClick={() => onMove(index, 1)} aria-label={`Turunkan bagian ${s.title}`}>Turun</Button>
-            <Button variant="ghost" busy={remove.isPending} onClick={() => remove.mutate()}>Hapus bagian</Button>
-          </div>
+          <RowActions>
+            <IconButton icon="arrowUp" label="Naikkan bagian" disabled={index === 0} onClick={() => onMove(index, -1)} />
+            <IconButton icon="arrowDown" label="Turunkan bagian" disabled={index === total - 1} onClick={() => onMove(index, 1)} />
+            <IconButton icon="trash" label="Hapus bagian" tone="danger" busy={remove.isPending} onClick={() => remove.mutate()} />
+          </RowActions>
         )}
       </header>
       <ol className="divide-y divide-hairline-soft">
@@ -282,13 +283,18 @@ function QuestionRow({ question: q, locked, allQuestions, onChange, canUp, canDo
               )}
             </div>
             {!locked && (
-              <div className="flex shrink-0 flex-wrap gap-1">
-                <Button variant="ghost" disabled={!canUp} onClick={() => onMove(-1)} aria-label="Naikkan pertanyaan">Naik</Button>
-                <Button variant="ghost" disabled={!canDown} onClick={() => onMove(1)} aria-label="Turunkan pertanyaan">Turun</Button>
-                <Button variant="ghost" onClick={() => setMode('edit')}>Ubah</Button>
-                <Button variant="ghost" onClick={() => setMode(mode === 'conditions' ? 'view' : 'conditions')}>Kondisi</Button>
-                <Button variant="ghost" busy={remove.isPending} onClick={() => remove.mutate()}>Hapus</Button>
-              </div>
+              <RowActions className="shrink-0">
+                <IconButton icon="arrowUp" label="Naikkan pertanyaan" disabled={!canUp} onClick={() => onMove(-1)} />
+                <IconButton icon="arrowDown" label="Turunkan pertanyaan" disabled={!canDown} onClick={() => onMove(1)} />
+                <IconButton icon="pencil" label="Ubah pertanyaan" onClick={() => setMode('edit')} />
+                <IconButton
+                  icon="branch"
+                  label={mode === 'conditions' ? 'Tutup kondisi tampil' : 'Atur kondisi tampil'}
+                  tone={mode === 'conditions' ? 'primary' : 'neutral'}
+                  onClick={() => setMode(mode === 'conditions' ? 'view' : 'conditions')}
+                />
+                <IconButton icon="trash" label="Hapus pertanyaan" tone="danger" busy={remove.isPending} onClick={() => remove.mutate()} />
+              </RowActions>
             )}
           </div>
           {remove.error && <div className="mt-2"><Notice tone="error">{(remove.error as Error).message}</Notice></div>}
@@ -441,7 +447,7 @@ function ConditionsEditor({ question, candidates, onDone }: { question: Question
                 <Field label="Nilai">{(p) => <Input {...p} value={r.value} onChange={(e) => update(i, { value: e.target.value })} />}</Field>
               )}
               {src && <datalist id={`opts-${question.id}-${i}`}>{src.options.map((o) => <option key={o.id} value={o.value}>{o.label}</option>)}</datalist>}
-              <div className="flex items-end"><Button variant="ghost" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>Hapus</Button></div>
+              <div className="flex items-end"><IconButton icon="trash" label="Hapus syarat" tone="danger" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} /></div>
             </li>
           );
         })}

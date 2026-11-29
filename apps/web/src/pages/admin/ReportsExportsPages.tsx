@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { IconButton, RowActions } from '../../components/IconButton';
 import { Badge, Button, Card, cx, EmptyState, ErrorState, Field, Loading, Notice, PageHeader, Select, TableWrap } from '../../components/ui';
 import { get, openSigned, post } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
@@ -256,7 +257,7 @@ export function ExportsPage() {
                       </td>
                       <td className="text-right">
                         {j.status === 'completed' && !expired ? (
-                          <Button variant="secondary" busy={dl.isPending && dl.variables === j.id} onClick={() => dl.mutate(j.id)}>Unduh</Button>
+                          <RowActions><IconButton icon="download" label="Unduh berkas ekspor" busy={dl.isPending && dl.variables === j.id} onClick={() => dl.mutate(j.id)} /></RowActions>
                         ) : (
                           <span className="text-caption text-steel">—</span>
                         )}

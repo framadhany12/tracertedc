@@ -96,7 +96,8 @@ export function useGlobalSearch(user: MeResponse, raw: string) {
   const sources = useMemo(() => sourcesFor(user), [user]);
 
   const pages = useMemo(() => {
-    const items = navFor(user).flatMap((g) => g.items.map((i) => ({ to: i.to, label: i.label, locked: i.locked })));
+    // Tautan luar (href) tidak bisa dibuka lewat router, jadi tidak ikut pencarian.
+    const items = navFor(user).flatMap((g) => g.items.filter((i) => !i.href).map((i) => ({ to: i.to, label: i.label, locked: i.locked })));
     const hits = matchPages(items, raw).map((h) => ({ ...h, subtitle: items.find((i) => i.to === h.to)?.locked ? 'Terkunci' : undefined }));
     return capPerGroup(hits, raw.trim() ? undefined : PAGES_WHEN_EMPTY);
   }, [user, raw]);

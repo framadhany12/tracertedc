@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { APPLICATION_TRANSITIONS, ApplicationStatus } from '@tracer/shared';
 import { FormEvent, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { AchievementList } from '../../components/AchievementList';
 import { ApplicationBadge } from '../../components/status';
 import { Badge, Button, ButtonLink, Card, ErrorState, Field, Input, Loading, Meta, Mono, Notice, PageHeader, Select, Textarea } from '../../components/ui';
 import { get, openSigned, post } from '../../lib/api';
@@ -97,6 +98,11 @@ export function ApplicationDetailPage() {
         ) : (
           <p className="mt-3 text-body-sm text-steel">Pelamar belum mencatat riwayat karier.</p>
         )}
+
+        <h2 className="mt-8 text-h5">Sertifikasi, pelatihan, seminar & organisasi</h2>
+        <div className="mt-3">
+          <AchievementList items={al.certifications} />
+        </div>
 
         <h2 className="mt-8 text-h5">Riwayat status</h2>
         <ol className="mt-3 flex flex-col gap-2 text-body-sm">

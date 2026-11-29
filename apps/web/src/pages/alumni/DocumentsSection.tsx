@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useRef, useState } from 'react';
+import { IconButton, RowActions } from '../../components/IconButton';
 import { Badge, Button, Card, Checkbox, ErrorState, Field, Input, Loading, Notice, Select } from '../../components/ui';
 import { del, get, openSigned, post, upload } from '../../lib/api';
 import { formatDate } from '../../lib/format';
@@ -13,8 +14,12 @@ interface Doc {
   createdAt: string;
 }
 
+type Category = 'sertifikasi' | 'pelatihan' | 'seminar' | 'organisasi';
+
 interface Certification {
   id: string;
+  category: Category;
+  role: string | null;
   name: string;
   issuer: string | null;
   issuedAt: string | null;
@@ -94,19 +99,13 @@ export function DocumentsSection() {
                   {typeLabel[d.type]} · {kb(d.sizeBytes)} · {formatDate(d.createdAt)}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1">
-                <Button variant="ghost" onClick={() => open(d.id)}>
-                  Lihat
-                </Button>
+              <RowActions>
+                <IconButton icon="eye" label="Lihat dokumen" onClick={() => open(d.id)} />
                 {d.type === 'cv' && !d.isPrimary && (
-                  <Button variant="ghost" busy={primary.isPending && primary.variables === d.id} onClick={() => primary.mutate(d.id)}>
-                    Jadikan utama
-                  </Button>
+                  <IconButton icon="star" label="Jadikan CV utama" busy={primary.isPending && primary.variables === d.id} onClick={() => primary.mutate(d.id)} />
                 )}
-                <Button variant="ghost" busy={remove.isPending && remove.variables === d.id} onClick={() => remove.mutate(d.id)}>
-                  Hapus
-                </Button>
-              </div>
+                <IconButton icon="trash" label="Hapus dokumen" tone="danger" busy={remove.isPending && remove.variables === d.id} onClick={() => remove.mutate(d.id)} />
+              </RowActions>
             </li>
           ))}
         </ul>
@@ -153,72 +152,207 @@ export function DocumentsSection() {
   );
 }
 
+/** Tautan Google Drive/Docs: sering tersimpan privat, jadi beri pengingat soal akses berbagi. */
+const isGoogleLink = (url: string) => /(^|\/\/|\.)(drive|docs)\.google\.com\//i.test(url.trim());
+const looksLikeUrl = (url: string) => /^https?:\/\/\S+\.\S+/.test(url.trim());
+
+/** Label isian per jenis; kolom basis data dipakai bersama (lihat CertificationDto di API). */
+const CATEGORY: Record<
+  Category,
+  { label: string; plural: string; name: string; issuer: string | null; start: string; end: string | null; endHint?: string; link: string; linkRequired: boolean; add: string }
+> = {
+  sertifikasi: {
+    label: 'Sertifikasi',
+    plural: 'Sertifikasi',
+    name: 'Nama sertifikasi',
+    issuer: 'Penerbit',
+    start: 'Tanggal terbit',
+    end: 'Berlaku sampai',
+    endHint: 'Kosongkan bila tidak kedaluwarsa.',
+    link: 'Tautan bukti sertifikasi',
+    linkRequired: true,
+    add: 'Tambah sertifikasi',
+  },
+  pelatihan: {
+    label: 'Pelatihan',
+    plural: 'Pelatihan',
+    name: 'Nama pelatihan',
+    issuer: 'Penyelenggara',
+    start: 'Tanggal mulai',
+    end: 'Tanggal selesai',
+    link: 'Tautan sertifikat pelatihan',
+    linkRequired: true,
+    add: 'Tambah pelatihan',
+  },
+  seminar: {
+    label: 'Seminar',
+    plural: 'Seminar',
+    name: 'Judul seminar',
+    issuer: 'Penyelenggara',
+    start: 'Tanggal',
+    end: null,
+    link: 'Tautan sertifikat / bukti keikutsertaan',
+    linkRequired: true,
+    add: 'Tambah seminar',
+  },
+  organisasi: {
+    label: 'Organisasi',
+    plural: 'Pengalaman organisasi',
+    name: 'Nama organisasi',
+    issuer: null,
+    start: 'Mulai',
+    end: 'Selesai',
+    endHint: 'Kosongkan bila masih aktif.',
+    link: 'Tautan bukti (opsional)',
+    linkRequired: false,
+    add: 'Tambah pengalaman organisasi',
+  },
+};
+const ORDER: Category[] = ['sertifikasi', 'pelatihan', 'seminar', 'organisasi'];
+
+const emptyForm = { name: '', issuer: '', role: '', issuedAt: '', expiresAt: '', credentialUrl: '' };
+
+function describe(c: Certification) {
+  const d = (v: string | null) => (v ? formatDate(v) : '');
+  switch (c.category) {
+    case 'sertifikasi':
+      return [c.issuer, c.issuedAt && `terbit ${d(c.issuedAt)}`, c.expiresAt && `berlaku sampai ${d(c.expiresAt)}`];
+    case 'organisasi':
+      return [c.role, c.issuedAt && `${d(c.issuedAt)} – ${c.expiresAt ? d(c.expiresAt) : 'sekarang'}`];
+    case 'seminar':
+      return [c.issuer, c.issuedAt && d(c.issuedAt)];
+    default:
+      return [c.issuer, c.issuedAt && (c.expiresAt && c.expiresAt !== c.issuedAt ? `${d(c.issuedAt)} – ${d(c.expiresAt)}` : d(c.issuedAt))];
+  }
+}
+
+/** Sertifikasi, pelatihan, seminar, dan pengalaman organisasi alumni; tampil juga ke perusahaan di pencarian talenta. */
 function CertificationsSection() {
   const queryClient = useQueryClient();
   const certs = useQuery({ queryKey: ['certifications'], queryFn: () => get<Certification[]>('/alumni/certifications') });
-  const [form, setForm] = useState({ name: '', issuer: '', issuedAt: '', expiresAt: '', credentialUrl: '' });
-  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const [category, setCategory] = useState<Category>('sertifikasi');
+  const [form, setForm] = useState(emptyForm);
+  const meta = CATEGORY[category];
+  const set = (k: keyof typeof emptyForm) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const add = useMutation({
-    mutationFn: () => post('/alumni/certifications', Object.fromEntries(Object.entries(form).filter(([, v]) => v))),
+    mutationFn: () => {
+      // Hanya kirim isian yang relevan untuk jenis terpilih.
+      const relevant = (k: string) => (k !== 'issuer' || !!meta.issuer) && (k !== 'role' || category === 'organisasi') && (k !== 'expiresAt' || !!meta.end);
+      return post('/alumni/certifications', {
+        category,
+        ...Object.fromEntries(Object.entries(form).filter(([k, v]) => v.trim() && relevant(k))),
+      });
+    },
     onSuccess: () => {
-      setForm({ name: '', issuer: '', issuedAt: '', expiresAt: '', credentialUrl: '' });
+      setForm(emptyForm);
       queryClient.invalidateQueries({ queryKey: ['certifications'] });
     },
   });
   const remove = useMutation({ mutationFn: (id: string) => del(`/alumni/certifications/${id}`), onSuccess: () => queryClient.invalidateQueries({ queryKey: ['certifications'] }) });
   const now = new Date();
+  const items = certs.data ?? [];
+  const linkOk = meta.linkRequired ? looksLikeUrl(form.credentialUrl) : !form.credentialUrl.trim() || looksLikeUrl(form.credentialUrl);
 
   return (
     <div className="mt-10">
-      <h2 className="text-h5">Sertifikasi</h2>
-      {certs.data && certs.data.length > 0 && (
-        <ul className="mt-4 divide-y divide-hairline-soft rounded-xl border border-hairline bg-panel">
-          {certs.data.map((c) => {
-            const expired = c.expiresAt && new Date(c.expiresAt) < now;
-            return (
-              <li key={c.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-body-md font-medium text-ink">
-                    {c.name} {expired && <Badge tone="warn">Kedaluwarsa</Badge>}
-                  </p>
-                  <p className="text-body-sm text-steel">
-                    {[c.issuer, c.issuedAt && `terbit ${formatDate(c.issuedAt)}`, c.expiresAt && `berlaku sampai ${formatDate(c.expiresAt)}`].filter(Boolean).join(' · ')}
-                  </p>
-                  {c.credentialUrl && (
-                    <a href={c.credentialUrl} target="_blank" rel="noreferrer noopener" className="text-body-sm text-ink underline underline-offset-4">
-                      Bukti kredensial
-                    </a>
-                  )}
-                </div>
-                <Button variant="ghost" onClick={() => remove.mutate(c.id)}>
-                  Hapus
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <form
-        className="mt-4 grid gap-4 sm:grid-cols-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add.mutate();
-        }}
-      >
-        <Field label="Nama sertifikasi" required>{(p) => <Input {...p} value={form.name} onChange={set('name')} />}</Field>
-        <Field label="Penerbit">{(p) => <Input {...p} value={form.issuer} onChange={set('issuer')} />}</Field>
-        <Field label="Tanggal terbit">{(p) => <Input {...p} type="date" value={form.issuedAt} onChange={set('issuedAt')} />}</Field>
-        <Field label="Berlaku sampai" hint="Kosongkan bila tidak kedaluwarsa.">{(p) => <Input {...p} type="date" value={form.expiresAt} onChange={set('expiresAt')} />}</Field>
-        <div className="sm:col-span-2">
-          <Field label="Tautan bukti kredensial">{(p) => <Input {...p} type="url" value={form.credentialUrl} onChange={set('credentialUrl')} placeholder="https://" />}</Field>
+      <h2 className="text-h5">Sertifikasi & pengalaman</h2>
+      <p className="mt-1 text-body-sm text-steel">Sertifikasi, pelatihan, seminar, dan pengalaman organisasi tampil di profil Anda saat perusahaan mencari talenta.</p>
+
+      {ORDER.filter((cat) => items.some((c) => c.category === cat)).map((cat) => (
+        <div key={cat} className="mt-5">
+          <h3 className="eyebrow">{CATEGORY[cat].plural}</h3>
+          <ul className="mt-2 divide-y divide-hairline-soft rounded-xl border border-hairline bg-panel">
+            {items
+              .filter((c) => c.category === cat)
+              .map((c) => {
+                const expired = c.category === 'sertifikasi' && c.expiresAt && new Date(c.expiresAt) < now;
+                return (
+                  <li key={c.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-body-md font-medium text-ink">
+                        {c.name} {expired && <Badge tone="warn">Kedaluwarsa</Badge>}
+                      </p>
+                      <p className="text-body-sm text-steel">{describe(c).filter(Boolean).join(' · ')}</p>
+                      {c.credentialUrl ? (
+                        <a href={c.credentialUrl} target="_blank" rel="noreferrer noopener" className="text-body-sm text-ink underline underline-offset-4">
+                          Lihat bukti
+                        </a>
+                      ) : (
+                        CATEGORY[c.category].linkRequired && (
+                          // Data lama sebelum tautan diwajibkan.
+                          <p className="text-caption text-warn">Belum ada tautan bukti. Hapus lalu tambahkan ulang dengan tautannya.</p>
+                        )
+                      )}
+                    </div>
+                    <IconButton icon="trash" label="Hapus" tone="danger" busy={remove.isPending && remove.variables === c.id} onClick={() => remove.mutate(c.id)} />
+                  </li>
+                );
+              })}
+          </ul>
         </div>
-        {add.error && <div className="sm:col-span-2"><Notice tone="error">{(add.error as Error).message}</Notice></div>}
-        <div className="sm:col-span-2">
-          <Button type="submit" variant="secondary" busy={add.isPending} disabled={form.name.trim().length < 2}>
-            Tambah sertifikasi
-          </Button>
-        </div>
-      </form>
+      ))}
+
+      <Card className="mt-6">
+        <fieldset>
+          <legend className="text-body-sm font-medium text-ink">Yang ingin ditambahkan</legend>
+          <div role="radiogroup" aria-label="Jenis" className="mt-2 flex flex-wrap gap-2">
+            {ORDER.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                role="radio"
+                aria-checked={category === cat}
+                onClick={() => {
+                  setCategory(cat);
+                  add.reset();
+                }}
+                className={`min-h-11 rounded-full border px-4 text-body-sm lg:min-h-9 ${category === cat ? 'border-primary bg-primary text-on-primary' : 'border-control text-ink hover:bg-surface'}`}
+              >
+                {CATEGORY[cat].label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <form
+          className="mt-5 grid gap-4 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (form.name.trim().length >= 2 && linkOk) add.mutate();
+          }}
+        >
+          <Field label={meta.name} required>{(p) => <Input {...p} value={form.name} onChange={set('name')} />}</Field>
+          {category === 'organisasi' ? (
+            <Field label="Jabatan / peran">{(p) => <Input {...p} value={form.role} onChange={set('role')} placeholder="Contoh: Ketua Himpunan Mahasiswa" />}</Field>
+          ) : (
+            <Field label={meta.issuer ?? 'Penyelenggara'}>{(p) => <Input {...p} value={form.issuer} onChange={set('issuer')} />}</Field>
+          )}
+          <Field label={meta.start}>{(p) => <Input {...p} type="date" value={form.issuedAt} onChange={set('issuedAt')} />}</Field>
+          {meta.end && <Field label={meta.end} hint={meta.endHint}>{(p) => <Input {...p} type="date" value={form.expiresAt} onChange={set('expiresAt')} />}</Field>}
+          <div className="sm:col-span-2">
+            <Field
+              label={meta.link}
+              hint={`${meta.linkRequired ? 'Tautan halaman kredensial dari penerbit, atau tautan berkas sertifikat.' : 'Mis. SK kepengurusan atau halaman organisasi.'} Jika diunggah di Google Drive, atur akses berbagi ke “Siapa saja yang memiliki link” agar perusahaan dapat membukanya.`}
+              required={meta.linkRequired}
+            >
+              {(p) => <Input {...p} type="url" value={form.credentialUrl} onChange={set('credentialUrl')} placeholder="https://" />}
+            </Field>
+            {isGoogleLink(form.credentialUrl) && (
+              <div className="mt-2">
+                <Notice tone="warn" title="Pastikan berkas Google Drive dapat diakses">
+                  Buka berkas di Google Drive → Bagikan → Akses umum → pilih “Siapa saja yang memiliki link” (Pelihat). Uji dengan membuka tautan di jendela penyamaran; jika diminta login atau izin akses, perusahaan juga tidak bisa melihatnya.
+                </Notice>
+              </div>
+            )}
+          </div>
+          {add.error && <div className="sm:col-span-2"><Notice tone="error">{(add.error as Error).message}</Notice></div>}
+          <div className="sm:col-span-2">
+            <Button type="submit" variant="secondary" busy={add.isPending} disabled={form.name.trim().length < 2 || !linkOk}>
+              {meta.add}
+            </Button>
+          </div>
+        </form>
+      </Card>
     </div>
   );
 }

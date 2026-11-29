@@ -76,6 +76,10 @@ export interface Job {
   status: JobStatus;
   closedReason: string | null;
   publishedAt: string | null;
+  /** Verifikasi admin sebelum tayang. */
+  submittedAt?: string | null;
+  reviewNote?: string | null;
+  reviewedAt?: string | null;
   company: { id: Id; name: string; industry: string | null; city: string | null; province: string | null; website: string | null; description: string | null };
   studyPrograms: { studyProgramId: Id; studyProgram: StudyProgramRef }[];
   skills: { skillId: Id; skill: { id: Id; name: string } }[];
@@ -168,9 +172,55 @@ export interface Company {
   province: string | null;
   website: string | null;
   description: string | null;
+  contactName: string | null;
+  contactPosition: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  studyPrograms: { studyProgramId: Id; studyProgram: StudyProgramRef }[];
   status: CompanyStatus;
   rejectionReason: string | null;
   verifiedAt: string | null;
+}
+
+export type CooperationType = 'rekrutmen' | 'magang' | 'penelitian' | 'pelatihan' | 'praktisi_mengajar' | 'lainnya';
+export type CooperationStatus = 'submitted' | 'in_review' | 'accepted' | 'rejected' | 'cancelled';
+
+export interface CooperationRequest {
+  id: Id;
+  /** Satu pengajuan bisa mencakup beberapa jenis kerja sama. */
+  types: { type: CooperationType }[];
+  title: string;
+  description: string;
+  proposedStartDate: string | null;
+  status: CooperationStatus;
+  responseNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  studyPrograms: { studyProgramId: Id; studyProgram: StudyProgramRef }[];
+  submittedBy: { name: string; email: string | null };
+  reviewedBy: { name: string } | null;
+}
+
+export interface CooperationMine {
+  canSubmit: boolean;
+  companyStatus: CompanyStatus;
+  requests: CooperationRequest[];
+}
+
+export interface AdminCooperationRequest extends CooperationRequest {
+  company: {
+    id: Id;
+    name: string;
+    industry: string | null;
+    city: string | null;
+    province: string | null;
+    status: CompanyStatus;
+    contactName: string | null;
+    contactPosition: string | null;
+    contactEmail: string | null;
+    contactPhone: string | null;
+  };
 }
 
 export interface CompanyMine {
@@ -217,6 +267,7 @@ export interface ApplicationDetail {
     studyProgram: { name: string; level: string };
     skills: { skill: Skill }[];
     careerEntries: CareerEntry[];
+    certifications: AlumniAchievement[];
   };
   histories: { id: Id; fromStatus: string | null; toStatus: ApplicationStatus; note: string | null; createdAt: string }[];
   interviews: Interview[];
@@ -258,7 +309,9 @@ export interface ResponseRow {
 export interface AdminCompany extends Company {
   updatedAt: string;
   documents: { id: Id; type: string; createdAt: string }[];
-  members: { role: string; user: { name: string; email: string | null; phone: string | null } }[];
+  members: { role: string; user: { name: string; email: string | null; phone: string | null; emailVerifiedAt: string | null; createdAt: string } }[];
+  /** Isian yang belum lengkap untuk pengajuan mandiri; tidak menghalangi verifikasi manual. */
+  missingForSubmit: string[];
   verificationLogs: { id: Id; fromStatus: string | null; toStatus: CompanyStatus; reason: string | null; createdAt: string; actor: { name: string } | null }[];
   _count: { jobPostings: number };
   createdAt: string;
@@ -334,4 +387,135 @@ export interface PublicStats {
   workingRate: number | null;
   partnerCompanies: number;
   progress: StatsProgress;
+}
+
+// ---------------------------------------------------------------- publik: loker & seminar
+
+export interface PublicJob {
+  id: Id;
+  title: string;
+  description: string;
+  employmentType: string;
+  workMode: string;
+  city: string | null;
+  province: string | null;
+  showSalary: boolean;
+  salaryMin: string | null;
+  salaryMax: string | null;
+  allStudyPrograms: boolean;
+  deadline: string;
+  publishedAt: string | null;
+  studyPrograms: { studyProgram: StudyProgramRef }[];
+}
+
+export interface PublicJobGroup {
+  company: {
+    id: Id;
+    name: string;
+    industry: string | null;
+    city: string | null;
+    province: string | null;
+    website: string | null;
+    description: string | null;
+    studyPrograms: { studyProgram: StudyProgramRef }[];
+  };
+  jobs: PublicJob[];
+}
+
+export type SeminarMode = 'offline' | 'online' | 'hybrid';
+export type SeminarStatus = 'draft' | 'pending' | 'rejected' | 'published' | 'cancelled';
+/** Diturunkan server dari status + jadwal; 'completed' = terlaksana. */
+export type SeminarPhase = 'draft' | 'pending' | 'rejected' | 'cancelled' | 'upcoming' | 'ongoing' | 'completed';
+export type SeminarParticipantType = 'alumni' | 'mahasiswa' | 'umum' | 'perusahaan';
+
+export interface PublicSeminar {
+  id: Id;
+  title: string;
+  description: string;
+  speaker: string | null;
+  startsAt: string;
+  endsAt: string | null;
+  mode: SeminarMode;
+  location: string | null;
+  quota: number | null;
+  registrationDeadline: string | null;
+  status: SeminarStatus;
+  phase: SeminarPhase;
+  /** Penyelenggara bila diusulkan perusahaan mitra; null = kampus. */
+  company: { name: string } | null;
+  registered: number;
+  seatsLeft: number | null;
+  registrationOpen: boolean;
+  /** Gambar flyer; publik lewat /public/seminars/:id/flyer, admin lewat URL bertanda tangan. */
+  flyerUrl: string | null;
+}
+
+export interface AlumniSeminar extends PublicSeminar {
+  myRegistration: boolean;
+  /** Hanya terisi bila alumni sudah terdaftar. */
+  meetingUrl: string | null;
+}
+
+export interface AdminSeminar extends Omit<PublicSeminar, 'company'> {
+  meetingUrl: string | null;
+  companyId: Id | null;
+  company: { id: Id; name: string; contactName: string | null; contactPhone: string | null; contactEmail: string | null } | null;
+  /** Alasan penolakan / catatan admin untuk usulan perusahaan. */
+  reviewNote: string | null;
+  submittedAt: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  createdBy?: { name: string };
+}
+
+export interface SeminarRegistrationResult {
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+  mode: SeminarMode;
+  location: string | null;
+  meetingUrl: string | null;
+}
+
+export interface SeminarRegistration {
+  id: Id;
+  name: string;
+  email: string;
+  phone: string | null;
+  institution: string | null;
+  participantType: SeminarParticipantType;
+  createdAt: string;
+}
+
+export interface AdminJobRow extends Omit<Job, 'company' | 'studyPrograms' | 'skills'> {
+  company: { id: Id; name: string; status: CompanyStatus };
+  _count: { applications: number };
+}
+
+// ---------------------------------------------------------------- info situs (super admin)
+
+export type ContactAudience = 'alumni' | 'employer';
+export interface ContactPerson {
+  name: string;
+  position: string | null;
+  phone: string | null;
+  email: string | null;
+  audience: ContactAudience[];
+}
+export interface Accreditation {
+  url: string;
+  label: string;
+}
+
+/** Entri menu "Sertifikasi & pengalaman" alumni. */
+export type AchievementCategory = 'sertifikasi' | 'pelatihan' | 'seminar' | 'organisasi';
+export interface AlumniAchievement {
+  id: Id;
+  category: AchievementCategory;
+  name: string;
+  issuer: string | null;
+  role: string | null;
+  issuedAt: string | null;
+  expiresAt: string | null;
+  credentialUrl: string | null;
 }

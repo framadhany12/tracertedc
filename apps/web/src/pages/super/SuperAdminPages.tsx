@@ -1,8 +1,11 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { IconButton, RowActions } from '../../components/IconButton';
+import { MoneyInput } from '../../components/MoneyInput';
 import { Badge, Button, Card, Checkbox, cx, EmptyState, ErrorState, Field, Input, Loading, Modal, Mono, Notice, PageHeader, SearchInput, Select, TableWrap, Textarea } from '../../components/ui';
 import { del, get, post, put } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { formatDateTime, percent, rupiah } from '../../lib/format';
 
 function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, string][] }) {
@@ -33,14 +36,14 @@ interface Dashboard {
 export function SuperDashboardPage() {
   const d = useQuery({ queryKey: ['super-dashboard'], queryFn: () => get<Dashboard>('/super-admin/dashboard'), refetchInterval: 60_000 });
   const failed = useQuery({ queryKey: ['failed-messages'], queryFn: () => get<{ id: string; channel: string; purpose: string; recipient: string; errorMessage: string | null; createdAt: string; user: { name: string } | null }[]>('/super-admin/messages/failed') });
-  if (d.isPending) return <Loading what="dasbor" />;
+  if (d.isPending) return <Loading what="Dashboard" />;
   if (d.isError) return <ErrorState error={d.error} retry={() => d.refetch()} />;
   const { perProgram, recruitment: r, health: h } = d.data;
   const problems = h.failedMessages + h.failedExports;
 
   return (
     <>
-      <PageHeader eyebrow="Sistem" title="Dasbor universitas">
+      <PageHeader eyebrow="Sistem" title="Dashboard universitas">
         {d.data.period ? `Pengisian ${d.data.period.name} per jurusan, rekrutmen portal, dan kesehatan sistem 7 hari terakhir.` : 'Belum ada periode tracer aktif.'}
       </PageHeader>
       {problems > 0 ? (
@@ -163,7 +166,7 @@ function SkillsTab() {
                 <tr key={x.id}>
                   <th scope="row" className="font-medium text-ink">{x.name}</th>
                   <td className="text-right tabular-nums">{x._count.alumni}</td>
-                  <td className="text-right"><Button variant="ghost" className="text-error" busy={remove.isPending && remove.variables === x.id} onClick={() => remove.mutate(x.id)}>Hapus</Button></td>
+                  <td className="text-right"><RowActions><IconButton icon="trash" label="Hapus keahlian" tone="danger" busy={remove.isPending && remove.variables === x.id} onClick={() => remove.mutate(x.id)} /></RowActions></td>
                 </tr>
               ))}
             </tbody>
@@ -203,7 +206,7 @@ function SalariesTab() {
                   <td className="text-right tabular-nums">{x.maxAmount ? rupiah(x.maxAmount) : 'Tak terbatas'}</td>
                   <td>{x.kemdiktiCode ? <Mono>{x.kemdiktiCode}</Mono> : '—'}</td>
                   <td className="text-right tabular-nums">{x.sortOrder}</td>
-                  <td className="text-right"><Button variant="ghost" className="text-error" onClick={() => remove.mutate(x.id)}>Hapus</Button></td>
+                  <td className="text-right"><RowActions><IconButton icon="trash" label="Hapus rentang gaji" tone="danger" busy={remove.isPending && remove.variables === x.id} onClick={() => remove.mutate(x.id)} /></RowActions></td>
                 </tr>
               ))}
             </tbody>
@@ -224,8 +227,8 @@ function SalariesTab() {
       >
         <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <div className="sm:col-span-2"><Field label="Label" required>{(p) => <Input {...p} placeholder="Contoh: Rp3–5 juta" value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} />}</Field></div>
-          <Field label="Minimum (Rp)" required>{(p) => <Input {...p} inputMode="numeric" value={f.minAmount} onChange={(e) => setF({ ...f, minAmount: e.target.value.replace(/\D/g, '') })} />}</Field>
-          <Field label="Maksimum (Rp)" hint="Kosongkan bila tak terbatas">{(p) => <Input {...p} inputMode="numeric" value={f.maxAmount} onChange={(e) => setF({ ...f, maxAmount: e.target.value.replace(/\D/g, '') })} />}</Field>
+          <Field label="Minimum" required>{(p) => <MoneyInput {...p} value={f.minAmount} onValueChange={(v) => setF({ ...f, minAmount: v })} />}</Field>
+          <Field label="Maksimum" hint="Kosongkan bila tak terbatas">{(p) => <MoneyInput {...p} value={f.maxAmount} onValueChange={(v) => setF({ ...f, maxAmount: v })} />}</Field>
           <Field label="Kode Kemdikti">{(p) => <Input {...p} value={f.kemdiktiCode} onChange={(e) => setF({ ...f, kemdiktiCode: e.target.value })} />}</Field>
           <Field label="Urutan">{(p) => <Input {...p} type="number" value={f.sortOrder} onChange={(e) => setF({ ...f, sortOrder: e.target.value })} />}</Field>
           <button type="submit" hidden />
@@ -261,7 +264,7 @@ function WagesTab() {
                   <th scope="row" className="font-medium text-ink">{x.province}</th>
                   <td className="text-right tabular-nums">{x.year}</td>
                   <td className="text-right tabular-nums">{rupiah(x.amount)}</td>
-                  <td className="text-right"><Button variant="ghost" className="text-error" onClick={() => remove.mutate(x.id)}>Hapus</Button></td>
+                  <td className="text-right"><RowActions><IconButton icon="trash" label="Hapus UMP" tone="danger" busy={remove.isPending && remove.variables === x.id} onClick={() => remove.mutate(x.id)} /></RowActions></td>
                 </tr>
               ))}
             </tbody>
@@ -293,7 +296,7 @@ function WagesTab() {
             )}
           </Field>
           <Field label="Tahun" required>{(p) => <Input {...p} type="number" value={f.year} onChange={(e) => setF({ ...f, year: e.target.value })} />}</Field>
-          <div className="sm:col-span-2"><Field label="UMP (Rp/bulan)" required>{(p) => <Input {...p} inputMode="numeric" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/\D/g, '') })} />}</Field></div>
+          <div className="sm:col-span-2"><Field label="UMP per bulan" required>{(p) => <MoneyInput {...p} value={f.amount} onValueChange={(v) => setF({ ...f, amount: v })} />}</Field></div>
           <button type="submit" hidden />
         </form>
         <Failure error={save.error} />
@@ -312,55 +315,125 @@ interface AdminRow {
   status: string;
   lastLoginAt: string | null;
   twoFactorConfigured: boolean;
-  adminScopes: { scopeLevel: 'universitas' | 'prodi'; studyProgramId?: string | null; studyProgram: { name: string; level: string } | null }[];
+  adminScopes: {
+    scopeLevel: ScopeLevel;
+    studyProgramId?: string | null;
+    departmentId?: string | null;
+    studyProgram: { name: string; level: string } | null;
+    department: { name: string; studyPrograms: { name: string; level: string }[] } | null;
+  }[];
 }
 
-type ScopeInput = { scopeLevel: 'universitas' | 'prodi'; studyProgramId?: string };
+type ScopeLevel = 'universitas' | 'jurusan' | 'prodi';
+type ScopeInput = { scopeLevel: ScopeLevel; studyProgramId?: string; departmentId?: string };
+interface DepartmentOption {
+  id: string;
+  name: string;
+  isActive: boolean;
+  studyPrograms: { id: string; name: string; level: string; isActive: boolean }[];
+}
 
+/** Cakupan jurusan otomatis mencakup semua prodi yang dinaungi jurusan itu (diatur di menu Jurusan). */
 function ScopeEditor({ value, onChange }: { value: ScopeInput[]; onChange: (v: ScopeInput[]) => void }) {
   const programs = useQuery({ queryKey: ['m-programs'], queryFn: () => get<any[]>('/super-admin/study-programs') });
+  const departments = useQuery({ queryKey: ['m-departments'], queryFn: () => get<DepartmentOption[]>('/super-admin/departments') });
   const update = (i: number, patch: Partial<ScopeInput>) => onChange(value.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const usable = (departments.data ?? []).filter((d) => d.studyPrograms.length > 0);
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-2 text-body-sm font-medium text-ink">Cakupan data</legend>
       {value.map((s, i) => (
         <div key={i} className="grid gap-2 rounded-lg border border-hairline-soft bg-panel-raised p-3 sm:grid-cols-[150px_minmax(0,1fr)_auto] sm:items-end">
-          <Field label="Tingkat">{(p) => <Select {...p} value={s.scopeLevel} onChange={(e) => update(i, { scopeLevel: e.target.value as ScopeInput['scopeLevel'], studyProgramId: undefined })}><option value="universitas">Universitas</option><option value="prodi">Jurusan</option></Select>}</Field>
-          {s.scopeLevel === 'prodi' ? (
-            <Field label="Jurusan">{(p) => <Select {...p} value={s.studyProgramId ?? ''} onChange={(e) => update(i, { studyProgramId: e.target.value })}><option value="">Pilih jurusan</option>{programs.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.level} {x.name}</option>)}</Select>}</Field>
+          <Field label="Tingkat">
+            {(p) => (
+              <Select {...p} value={s.scopeLevel} onChange={(e) => update(i, { scopeLevel: e.target.value as ScopeLevel, studyProgramId: undefined, departmentId: undefined })}>
+                <option value="universitas">Universitas</option>
+                <option value="jurusan">Jurusan</option>
+                <option value="prodi">Satu program studi</option>
+              </Select>
+            )}
+          </Field>
+          {s.scopeLevel === 'jurusan' ? (
+            <div>
+              <Field label="Jurusan">
+                {(p) => (
+                  <Select {...p} value={s.departmentId ?? ''} onChange={(e) => update(i, { departmentId: e.target.value })}>
+                    <option value="">{usable.length ? 'Pilih jurusan' : 'Belum ada jurusan yang menaungi prodi'}</option>
+                    {usable.map((d) => (
+                      <option key={d.id} value={d.id}>{d.name} ({d.studyPrograms.length} prodi)</option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              {s.departmentId && (
+                <p className="mt-1 text-caption text-steel">
+                  Mencakup: {usable.find((d) => d.id === s.departmentId)?.studyPrograms.map((x) => `${x.level} ${x.name}`).join(', ')}
+                </p>
+              )}
+            </div>
+          ) : s.scopeLevel === 'prodi' ? (
+            <Field label="Program studi">{(p) => <Select {...p} value={s.studyProgramId ?? ''} onChange={(e) => update(i, { studyProgramId: e.target.value })}><option value="">Pilih prodi</option>{programs.data?.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.level} {x.name}</option>)}</Select>}</Field>
           ) : (
             <p className="pb-2.5 text-body-sm text-steel">Semua data, termasuk verifikasi perusahaan dan kuesioner.</p>
           )}
-          <Button variant="ghost" disabled={value.length === 1} onClick={() => onChange(value.filter((_, j) => j !== i))}>Hapus</Button>
+          <IconButton icon="trash" label={value.length === 1 ? 'Minimal satu cakupan' : 'Hapus cakupan ini'} tone="danger" disabled={value.length === 1} onClick={() => onChange(value.filter((_, j) => j !== i))} />
         </div>
       ))}
-      <div><Button variant="secondary" onClick={() => onChange([...value, { scopeLevel: 'prodi' }])}>Tambah cakupan</Button></div>
+      <div><Button variant="secondary" onClick={() => onChange([...value, { scopeLevel: 'jurusan' }])}>Tambah cakupan</Button></div>
     </fieldset>
   );
 }
 
-const scopesValid = (scopes: ScopeInput[]) => scopes.every((s) => s.scopeLevel === 'universitas' || !!s.studyProgramId);
+const scopesValid = (scopes: ScopeInput[]) =>
+  scopes.every((s) => s.scopeLevel === 'universitas' || (s.scopeLevel === 'jurusan' ? !!s.departmentId : !!s.studyProgramId));
+
+const scopeLabel = (s: AdminRow['adminScopes'][number]) =>
+  s.scopeLevel === 'universitas'
+    ? 'Universitas'
+    : s.scopeLevel === 'jurusan'
+      ? `Jurusan ${s.department?.name ?? '?'} (${s.department?.studyPrograms.map((p) => `${p.level} ${p.name}`).join(', ') || 'belum ada prodi'})`
+      : `Prodi ${s.studyProgram?.level} ${s.studyProgram?.name}`;
 
 export function AdminsPage() {
   const queryClient = useQueryClient();
   const admins = useQuery({ queryKey: ['admins'], queryFn: () => get<AdminRow[]>('/super-admin/admins') });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['admins'] });
-  const emptyForm = { name: '', email: '', scopes: [{ scopeLevel: 'prodi' } as ScopeInput] };
+  // activation: 'email' = kirim tautan aktivasi; 'manual' = super admin memverifikasi dan langsung mengaktifkan akun.
+  const emptyForm = { name: '', email: '', scopes: [{ scopeLevel: 'jurusan' } as ScopeInput], activation: 'email' as 'email' | 'manual', password: '' };
   const [form, setForm] = useState(emptyForm);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<{ admin: AdminRow; scopes: ScopeInput[] } | null>(null);
+  const [passwordFor, setPasswordFor] = useState<AdminRow | null>(null);
+  const [deleting, setDeleting] = useState<AdminRow | null>(null);
+  const me = useAuth().user;
   const [q, setQ] = useState('');
   const [done, setDone] = useState<string | null>(null);
   const create = useMutation({
-    mutationFn: () => post('/super-admin/admins', form),
-    onSuccess: () => { setDone(`Undangan aktivasi dikirim ke ${form.email}.`); setForm(emptyForm); setCreating(false); refresh(); },
+    mutationFn: () =>
+      post('/super-admin/admins', {
+        name: form.name,
+        email: form.email,
+        scopes: form.scopes,
+        ...(form.activation === 'manual' ? { password: form.password } : {}),
+      }),
+    onSuccess: () => {
+      setDone(
+        form.activation === 'manual'
+          ? `Akun ${form.email} langsung aktif (verifikasi manual). Sandi sementara: ${form.password} — sampaikan lewat kanal resmi; sandi ini hanya tampil sekarang dan wajib diganti saat pertama masuk.`
+          : `Undangan aktivasi dikirim ke ${form.email}.`,
+      );
+      setForm(emptyForm);
+      setCreating(false);
+      refresh();
+    },
   });
+  const manualReady = form.activation === 'email' || (form.password.length >= 8 && /[A-Za-z]/.test(form.password) && /\d/.test(form.password));
   const saveScopes = useMutation({
     mutationFn: () => put(`/super-admin/admins/${editing!.admin.id}/scopes`, { scopes: editing!.scopes }),
     onSuccess: () => { setDone(`Cakupan ${editing!.admin.name} diperbarui.`); setEditing(null); refresh(); },
   });
   const status = useMutation({ mutationFn: ({ id, suspended }: { id: string; suspended: boolean }) => post(`/super-admin/users/${id}/status`, { suspended }), onSuccess: refresh });
-  const scopeText = (a: AdminRow) => (a.role === 'super_admin' ? 'Semua (super admin)' : a.adminScopes.map((s) => (s.scopeLevel === 'universitas' ? 'Universitas' : `${s.studyProgram?.level} ${s.studyProgram?.name}`)).join(', ') || '—');
+  const scopeText = (a: AdminRow) => (a.role === 'super_admin' ? 'Semua (super admin)' : a.adminScopes.map(scopeLabel).join('; ') || '—');
   const rows = (admins.data ?? []).filter((a) => !q.trim() || `${a.name} ${a.email}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   return (
@@ -400,24 +473,37 @@ export function AdminsPage() {
                   </td>
                   <td className="whitespace-nowrap text-steel">{a.lastLoginAt ? formatDateTime(a.lastLoginAt) : 'Belum pernah'}</td>
                   <td className="text-right">
-                    {a.role === 'admin_tracer' ? (
-                      <div className="flex justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          onClick={() => {
-                            saveScopes.reset();
-                            setDone(null);
-                            setEditing({ admin: a, scopes: a.adminScopes.map((s) => ({ scopeLevel: s.scopeLevel, studyProgramId: s.studyProgramId ?? undefined })) });
-                          }}
-                        >
-                          Ubah cakupan
-                        </Button>
-                        <Button variant="ghost" className={a.status === 'suspended' ? undefined : 'text-error'} busy={status.isPending && status.variables?.id === a.id} onClick={() => status.mutate({ id: a.id, suspended: a.status !== 'suspended' })}>
-                          {a.status === 'suspended' ? 'Aktifkan' : 'Suspend'}
-                        </Button>
-                      </div>
+                    {a.id === me?.id ? (
+                      <span className="text-caption text-steel" title="Ubah sandi akun Anda di menu Keamanan akun">Akun Anda</span>
                     ) : (
-                      <span className="text-caption text-steel">—</span>
+                      <div className="flex justify-end gap-0.5">
+                        {a.role === 'admin_tracer' && (
+                          <>
+                            <IconButton
+                              icon="sliders"
+                              label="Ubah cakupan"
+                              onClick={() => {
+                                saveScopes.reset();
+                                setDone(null);
+                                setEditing({ admin: a, scopes: a.adminScopes.map((s) => ({ scopeLevel: s.scopeLevel, studyProgramId: s.studyProgramId ?? undefined, departmentId: s.departmentId ?? undefined })) });
+                              }}
+                            />
+                            <IconButton
+                              icon={a.status === 'suspended' ? 'unlock' : 'ban'}
+                              label={a.status === 'suspended' ? 'Aktifkan akun' : 'Suspend akun'}
+                              tone={a.status === 'suspended' ? 'neutral' : 'danger'}
+                              busy={status.isPending && status.variables?.id === a.id}
+                              onClick={() => status.mutate({ id: a.id, suspended: a.status !== 'suspended' })}
+                            />
+                          </>
+                        )}
+                        {a.status === 'pending_activation' ? (
+                          <IconButton icon="check" label="Verifikasi manual & aktifkan" tone="primary" onClick={() => { setDone(null); setPasswordFor(a); }} />
+                        ) : (
+                          <IconButton icon="key" label="Ubah sandi" onClick={() => { setDone(null); setPasswordFor(a); }} />
+                        )}
+                        <IconButton icon="trash" label="Hapus akun" tone="danger" onClick={() => { setDone(null); setDeleting(a); }} />
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -432,12 +518,14 @@ export function AdminsPage() {
         open={creating}
         onClose={() => setCreating(false)}
         title="Tambah admin tracer"
-        description="Tautan aktivasi dikirim ke email admin. Admin mengatur kata sandinya sendiri."
+        description="Untuk admin universitas, jurusan, atau program studi."
         size="lg"
         footer={
           <>
             <Button variant="ghost" onClick={() => setCreating(false)}>Batal</Button>
-            <Button busy={create.isPending} disabled={!form.name.trim() || !form.email.trim() || !scopesValid(form.scopes)} onClick={() => create.mutate()}>Buat & kirim undangan</Button>
+            <Button busy={create.isPending} disabled={!form.name.trim() || !form.email.trim() || !scopesValid(form.scopes) || !manualReady} onClick={() => create.mutate()}>
+              {form.activation === 'manual' ? 'Buat & aktifkan akun' : 'Buat & kirim undangan'}
+            </Button>
           </>
         }
       >
@@ -447,6 +535,39 @@ export function AdminsPage() {
             <Field label="Email" required>{(p) => <Input {...p} type="email" autoComplete="off" placeholder="nama@poltektedc.ac.id" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />}</Field>
           </div>
           <ScopeEditor value={form.scopes} onChange={(scopes) => setForm({ ...form, scopes })} />
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-2 text-body-sm font-medium text-ink">Aktivasi akun</legend>
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-hairline-soft p-3 has-[:checked]:border-brand-strong">
+              <input type="radio" name="aktivasi" className="mt-1 h-4 w-4 accent-[rgb(var(--brand-strong))]" checked={form.activation === 'email'} onChange={() => setForm({ ...form, activation: 'email' })} />
+              <span className="text-body-sm">
+                <span className="block font-medium text-ink">Kirim tautan aktivasi ke email</span>
+                <span className="block text-steel">Admin memverifikasi emailnya dan mengatur sandi sendiri.</span>
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-hairline-soft p-3 has-[:checked]:border-brand-strong">
+              <input
+                type="radio"
+                name="aktivasi"
+                className="mt-1 h-4 w-4 accent-[rgb(var(--brand-strong))]"
+                checked={form.activation === 'manual'}
+                onChange={() => setForm({ ...form, activation: 'manual', password: form.password || randomPassword() })}
+              />
+              <span className="text-body-sm">
+                <span className="block font-medium text-ink">Verifikasi manual, aktifkan sekarang</span>
+                <span className="block text-steel">Akun langsung aktif dengan sandi sementara dari Anda; tidak ada email aktivasi. Admin wajib mengganti sandi saat pertama masuk.</span>
+              </span>
+            </label>
+            {form.activation === 'manual' && (
+              <Field label="Sandi sementara" hint="Minimal 8 karakter, berisi huruf dan angka." required>
+                {(p) => (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Input {...p} className="flex-1 font-mono" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                    <Button type="button" variant="secondary" onClick={() => setForm({ ...form, password: randomPassword() })}>Buat acak</Button>
+                  </div>
+                )}
+              </Field>
+            )}
+          </fieldset>
           <button type="submit" hidden />
         </form>
         <Failure error={create.error} />
@@ -465,10 +586,127 @@ export function AdminsPage() {
           </>
         }
       >
-        {editing && <ScopeEditor value={editing.scopes.length ? editing.scopes : [{ scopeLevel: 'prodi' }]} onChange={(scopes) => setEditing({ ...editing, scopes })} />}
+        {editing && <ScopeEditor value={editing.scopes.length ? editing.scopes : [{ scopeLevel: 'jurusan' }]} onChange={(scopes) => setEditing({ ...editing, scopes })} />}
         <Failure error={saveScopes.error} />
       </Modal>
+
+      <AdminPasswordModal admin={passwordFor} onClose={() => setPasswordFor(null)} onDone={(msg) => { setDone(msg); setPasswordFor(null); refresh(); }} />
+      <AdminDeleteModal admin={deleting} onClose={() => setDeleting(null)} onDone={(msg) => { setDone(msg); setDeleting(null); refresh(); }} />
     </>
+  );
+}
+
+/** Sandi sementara acak (huruf + angka) untuk diserahkan ke pemilik akun. */
+function randomPassword() {
+  const letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ';
+  const digits = '23456789';
+  const pick = (set: string, n: number) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => set[x % set.length]).join('');
+  return `${pick(letters, 6)}${pick(digits, 3)}${pick(letters, 1)}`;
+}
+
+/** Super admin menetapkan sandi baru; pemilik akun wajib menggantinya saat masuk berikutnya. */
+function AdminPasswordModal({ admin, onClose, onDone }: { admin: AdminRow | null; onClose: () => void; onDone: (msg: string) => void }) {
+  const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(true);
+  const [openedFor, setOpenedFor] = useState<AdminRow | null>(null);
+  if (admin && openedFor !== admin) {
+    setOpenedFor(admin);
+    setPassword(randomPassword());
+    setVisible(true);
+  }
+  const save = useMutation({
+    mutationFn: () => put<{ suspended: boolean }>(`/super-admin/admins/${admin!.id}/password`, { password }),
+    onSuccess: (r) =>
+      onDone(
+        `${pending ? `Akun ${admin!.name} diverifikasi manual dan sudah aktif.` : `Sandi ${admin!.name} diperbarui.`} Sandi sementara: ${password}. Sampaikan lewat kanal resmi; ${admin!.email ?? 'pemilik akun'} wajib menggantinya saat masuk.${r.suspended ? ' Akun ini masih disuspend; aktifkan dulu agar bisa masuk.' : ''}`,
+      ),
+  });
+  const close = () => {
+    save.reset();
+    onClose();
+  };
+  const valid = password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password);
+  const pending = admin?.status === 'pending_activation';
+
+  return (
+    <Modal
+      open={!!admin}
+      onClose={close}
+      title={pending ? `Verifikasi manual ${admin?.name ?? ''}` : `Ubah sandi ${admin?.name ?? ''}`}
+      description={
+        pending
+          ? 'Akun langsung aktif dengan sandi sementara ini; tautan aktivasi yang sudah dikirim tidak berlaku lagi.'
+          : 'Sandi lama langsung tidak berlaku dan semua sesi akun ini dikeluarkan.'
+      }
+      footer={
+        <>
+          <Button variant="ghost" onClick={close}>Batal</Button>
+          <Button busy={save.isPending} disabled={!valid} onClick={() => save.mutate()}>{pending ? 'Aktifkan akun' : 'Simpan sandi'}</Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <Field label="Sandi baru" hint="Minimal 8 karakter, berisi huruf dan angka. Pemilik akun wajib menggantinya saat masuk berikutnya." required>
+          {(p) => (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input {...p} className="flex-1 font-mono" type={visible ? 'text' : 'password'} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Button type="button" variant="ghost" onClick={() => setVisible((v) => !v)}>{visible ? 'Sembunyikan' : 'Tampilkan'}</Button>
+              <Button type="button" variant="secondary" onClick={() => setPassword(randomPassword())}>Buat acak</Button>
+            </div>
+          )}
+        </Field>
+        {admin?.role === 'super_admin' && (
+          <Notice tone="info">Akun super admin tetap wajib memakai 2FA setelah sandi diganti.</Notice>
+        )}
+        <Failure error={save.error} />
+      </div>
+    </Modal>
+  );
+}
+
+/** Hapus akun admin: tidak bisa masuk lagi, cakupan dihapus, email bisa dipakai akun baru. */
+function AdminDeleteModal({ admin, onClose, onDone }: { admin: AdminRow | null; onClose: () => void; onDone: (msg: string) => void }) {
+  const [confirm, setConfirm] = useState('');
+  const remove = useMutation({
+    mutationFn: () => del(`/super-admin/admins/${admin!.id}`),
+    onSuccess: () => {
+      setConfirm('');
+      onDone(`Akun ${admin!.name} dihapus.`);
+    },
+  });
+  const close = () => {
+    setConfirm('');
+    remove.reset();
+    onClose();
+  };
+  // Ketik email untuk konfirmasi: mencegah salah klik pada tindakan yang tidak bisa dibatalkan dari layar ini.
+  const matches = !!admin && confirm.trim().toLowerCase() === (admin.email ?? '').toLowerCase();
+
+  return (
+    <Modal
+      open={!!admin}
+      onClose={close}
+      title={`Hapus akun ${admin?.name ?? ''}?`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={close}>Batal</Button>
+          <Button variant="danger" busy={remove.isPending} disabled={!matches} onClick={() => remove.mutate()}>Hapus akun</Button>
+        </>
+      }
+    >
+      {admin && (
+        <div className="flex flex-col gap-4">
+          <p className="text-body-md text-charcoal">
+            Akun <span className="font-medium text-ink">{admin.email}</span> ({admin.role === 'super_admin' ? 'super admin' : 'admin tracer'}) tidak bisa masuk lagi, semua sesinya dikeluarkan, dan cakupannya dihapus. Riwayat tindakannya tetap tercatat di log audit, dan email ini bisa dipakai untuk akun baru.
+          </p>
+          <p className="text-body-sm text-steel">Bila hanya ingin menonaktifkan sementara, gunakan Suspend.</p>
+          <Field label="Ketik email akun untuk konfirmasi" required>
+            {(p) => <Input {...p} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" placeholder={admin.email ?? ''} />}
+          </Field>
+          <Failure error={remove.error} />
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -532,7 +770,16 @@ function SettingsTab() {
                   </td>
                   <td className="whitespace-nowrap text-caption text-steel">{formatDateTime(s.updatedAt)}</td>
                   <td className="text-right">
-                    <Button variant="secondary" disabled={!valid || raw === JSON.stringify(s.value)} busy={save.isPending && save.variables?.key === s.key} onClick={() => save.mutate({ key: s.key, value: parsed })}>Simpan</Button>
+                    <RowActions>
+                      <IconButton
+                        icon="check"
+                        label={!valid ? 'Nilai belum valid' : raw === JSON.stringify(s.value) ? 'Belum ada perubahan' : 'Simpan pengaturan'}
+                        tone="primary"
+                        disabled={!valid || raw === JSON.stringify(s.value)}
+                        busy={save.isPending && save.variables?.key === s.key}
+                        onClick={() => save.mutate({ key: s.key, value: parsed })}
+                      />
+                    </RowActions>
                   </td>
                 </tr>
               );
@@ -563,7 +810,7 @@ function TemplatesTab() {
             </div>
             {t.subject && <p className="mt-2 text-body-sm font-medium text-ink">{t.subject}</p>}
             <p className="mt-1 line-clamp-3 flex-1 whitespace-pre-line text-body-sm text-steel">{t.body}</p>
-            <div className="mt-3"><Button variant="secondary" onClick={() => { save.reset(); setEdit({ code: t.code, channel: t.channel, subject: t.subject ?? '', body: t.body, isActive: t.isActive }); }}>Ubah template</Button></div>
+            <RowActions className="mt-3"><IconButton icon="pencil" label="Ubah template" onClick={() => { save.reset(); setEdit({ code: t.code, channel: t.channel, subject: t.subject ?? '', body: t.body, isActive: t.isActive }); }} /></RowActions>
           </li>
         ))}
       </ul>
@@ -648,10 +895,10 @@ export function ExportMappingsPage() {
                 <Field label="Konversi nilai" hint='JSON, mis. {"bekerja":"1"}'>{(p) => <Input {...p} defaultValue={c.valueMap ? JSON.stringify(c.valueMap) : ''} onBlur={(e) => { try { upd(i, { valueMap: e.target.value ? JSON.parse(e.target.value) : null }); } catch { /* biarkan; divalidasi saat simpan */ } }} />}</Field>
                 <div className="flex flex-col gap-2">
                   <Checkbox label="Wajib" checked={c.isRequired} onChange={(e) => upd(i, { isRequired: e.target.checked })} />
-                  <div className="flex gap-1">
-                    <Button variant="ghost" disabled={i === 0} aria-label="Naikkan kolom" onClick={() => setDraft((d) => { if (!d) return d; const cols = [...d.cols]; [cols[i - 1], cols[i]] = [cols[i], cols[i - 1]]; return { ...d, cols }; })}>Naik</Button>
-                    <Button variant="ghost" onClick={() => setDraft((d) => d && { ...d, cols: d.cols.filter((_, j) => j !== i) })}>Hapus</Button>
-                  </div>
+                  <RowActions className="justify-start">
+                    <IconButton icon="arrowUp" label="Naikkan kolom" disabled={i === 0} onClick={() => setDraft((d) => { if (!d) return d; const cols = [...d.cols]; [cols[i - 1], cols[i]] = [cols[i], cols[i - 1]]; return { ...d, cols }; })} />
+                    <IconButton icon="trash" label="Hapus kolom" tone="danger" onClick={() => setDraft((d) => d && { ...d, cols: d.cols.filter((_, j) => j !== i) })} />
+                  </RowActions>
                 </div>
               </li>
             ))}

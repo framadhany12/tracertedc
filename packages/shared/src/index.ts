@@ -38,7 +38,8 @@ export const CompanyStatus = {
 } as const;
 export type CompanyStatus = keyof typeof CompanyStatus;
 
-export const JobStatus = { draft: 'draft', published: 'published', closed: 'closed' } as const;
+/** pending/rejected: lowongan perusahaan wajib diverifikasi admin sebelum tayang. */
+export const JobStatus = { draft: 'draft', pending: 'pending', rejected: 'rejected', published: 'published', closed: 'closed' } as const;
 export type JobStatus = keyof typeof JobStatus;
 
 export type UserRole = 'super_admin' | 'admin_tracer' | 'alumni' | 'employer';

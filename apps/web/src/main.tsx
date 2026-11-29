@@ -5,8 +5,12 @@ import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { ApiError } from './lib/api';
 import { AuthProvider } from './lib/auth';
+import { initPwa } from './lib/pwa';
 import { ThemeProvider } from './lib/theme';
 import './index.css';
+
+// Tangkap event pasang aplikasi (PWA) sedini mungkin & daftarkan service worker.
+initPwa();
 
 const queryClient = new QueryClient({
   defaultOptions: {

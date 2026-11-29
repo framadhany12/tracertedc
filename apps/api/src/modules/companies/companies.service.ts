@@ -10,20 +10,62 @@ import { AccountsService } from '../auth/accounts.service';
 import { AuthService } from '../auth/auth.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
+export interface CompanyAccountInput {
+  name: string;
+  email: string;
+  phone?: string;
+  password: string;
+}
+
+export interface AdminCompanyInput {
+  name: string;
+  industry?: string;
+  npwp?: string;
+  address?: string;
+  city?: string;
+  province?: string;
+  website?: string;
+  description?: string;
+  contactName?: string;
+  contactPosition?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  studyProgramIds?: bigint[];
+  account?: CompanyAccountInput;
+}
+
 export interface RegisterInput {
   picName: string;
   email: string;
   phone?: string;
   password: string;
   companyName: string;
-  nib?: string;
 }
 
 export type CompanyProfileInput = Partial<
-  Pick<Prisma.CompanyUpdateInput, 'name' | 'industry' | 'nib' | 'npwp' | 'address' | 'city' | 'province' | 'website' | 'description'>
->;
+  Pick<
+    Prisma.CompanyUpdateInput,
+    | 'name'
+    | 'industry'
+    | 'npwp'
+    | 'address'
+    | 'city'
+    | 'province'
+    | 'website'
+    | 'description'
+    | 'contactName'
+    | 'contactPosition'
+    | 'contactEmail'
+    | 'contactPhone'
+  >
+> & { studyProgramIds?: bigint[] };
 
-const REQUIRED_FOR_SUBMIT = ['name', 'industry', 'nib', 'address', 'city', 'province'] as const;
+// NIB dan dokumen legalitas tidak lagi diwajibkan; yang dibutuhkan kampus adalah kontak korespondensi dan prodi yang dicari.
+const REQUIRED_FOR_SUBMIT = ['name', 'industry', 'address', 'city', 'province', 'contactName', 'contactPhone'] as const;
+
+const studyProgramsInclude = {
+  studyPrograms: { include: { studyProgram: { select: { id: true, name: true, level: true } } } },
+} satisfies Prisma.CompanyInclude;
 
 @Injectable()
 export class CompaniesService {
@@ -37,16 +79,6 @@ export class CompaniesService {
 
   async register(input: RegisterInput) {
     const email = input.email.toLowerCase();
-    if (input.nib) {
-      const taken = await this.prisma.company.findUnique({ where: { nib: input.nib } });
-      if (taken) {
-        throw new AppException(
-          'NIB_TAKEN',
-          'NIB ini sudah terdaftar. Minta pemilik akun perusahaan menambahkan Anda sebagai rekruter.',
-          HttpStatus.CONFLICT,
-        );
-      }
-    }
     if (await this.prisma.user.findUnique({ where: { email } })) {
       throw new AppException('CONFLICT', 'Email ini sudah dipakai akun lain.', HttpStatus.CONFLICT);
     }
@@ -57,7 +89,10 @@ export class CompaniesService {
       const user = await tx.user.create({
         data: { name: input.picName, email, phone: input.phone, password, role: 'employer', status: 'active' },
       });
-      const company = await tx.company.create({ data: { name: input.companyName, nib: input.nib || null, status: 'draft' } });
+      // Pemilik akun jadi kontak korespondensi awal; bisa diganti di profil perusahaan.
+      const company = await tx.company.create({
+        data: { name: input.companyName, status: 'draft', contactName: input.picName, contactEmail: email, contactPhone: input.phone },
+      });
       await tx.companyUser.create({ data: { companyId: company.id, userId: user.id, role: 'owner' } });
       return user.id;
     });
@@ -65,8 +100,8 @@ export class CompaniesService {
     return this.auth.me(userId);
   }
 
-  private async membership(userId: bigint) {
-    const member = await this.prisma.companyUser.findUnique({ where: { userId }, include: { company: true } });
+  async membership(userId: bigint) {
+    const member = await this.prisma.companyUser.findUnique({ where: { userId }, include: { company: { include: studyProgramsInclude } } });
     if (!member || member.company.deletedAt) throw forbidden('Akun ini tidak terhubung ke perusahaan.');
     return member;
   }
@@ -79,19 +114,30 @@ export class CompaniesService {
       take: 10,
     });
     const documents = await this.prisma.companyDocument.findMany({ where: { companyId: company.id }, orderBy: { createdAt: 'desc' } });
-    const missingForSubmit: string[] = REQUIRED_FOR_SUBMIT.filter((k) => !company[k]);
-    if (!documents.some((d) => d.type === 'nib' || d.type === 'akta')) missingForSubmit.push('legal_document');
+    const missingForSubmit = this.missingFields(company);
     return { company, memberRole: role, logs, documents, missingForSubmit };
   }
 
   async update(userId: bigint, input: CompanyProfileInput) {
     const { company } = await this.membership(userId);
     if (company.status === 'suspended') throw forbidden('Perusahaan sedang disuspend.');
-    if (input.nib && input.nib !== company.nib) {
-      const taken = await this.prisma.company.findUnique({ where: { nib: input.nib as string } });
-      if (taken) throw new AppException('NIB_TAKEN', 'NIB ini sudah dipakai perusahaan lain.', HttpStatus.CONFLICT);
+    const { studyProgramIds, ...fields } = input;
+    const programIds = studyProgramIds ? [...new Set(studyProgramIds.map(String))].map(BigInt) : undefined;
+    if (programIds?.length) {
+      const found = await this.prisma.studyProgram.count({ where: { id: { in: programIds }, isActive: true, deletedAt: null } });
+      if (found !== programIds.length) {
+        throw new AppException('VALIDATION_FAILED', 'Ada prodi yang tidak ditemukan atau sudah tidak aktif.', HttpStatus.UNPROCESSABLE_ENTITY);
+      }
     }
-    await this.prisma.company.update({ where: { id: company.id }, data: input });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.company.update({ where: { id: company.id }, data: fields });
+      if (programIds) {
+        await tx.companyStudyProgram.deleteMany({ where: { companyId: company.id } });
+        if (programIds.length) {
+          await tx.companyStudyProgram.createMany({ data: programIds.map((studyProgramId) => ({ companyId: company.id, studyProgramId })) });
+        }
+      }
+    });
     return this.mine(userId);
   }
 
@@ -104,8 +150,7 @@ export class CompaniesService {
     if (!owner.emailVerifiedAt) {
       throw new AppException('EMAIL_NOT_VERIFIED', 'Verifikasi email Anda dulu lewat tautan yang kami kirim.', HttpStatus.FORBIDDEN);
     }
-    const missing: string[] = REQUIRED_FOR_SUBMIT.filter((k) => !company[k]);
-    if (!(await this.prisma.companyDocument.count({ where: { companyId: company.id, type: { in: ['nib', 'akta'] } } }))) missing.push('legal_document');
+    const missing = this.missingFields(company);
     if (missing.length) {
       throw new AppException('VALIDATION_FAILED', 'Lengkapi profil perusahaan sebelum mengajukan verifikasi.', HttpStatus.UNPROCESSABLE_ENTITY, { missing });
     }
@@ -125,8 +170,14 @@ export class CompaniesService {
     return this.mine(userId);
   }
 
+  private missingFields(company: { studyPrograms: unknown[] } & Record<(typeof REQUIRED_FOR_SUBMIT)[number], string | null>) {
+    const missing: string[] = REQUIRED_FOR_SUBMIT.filter((k) => !company[k]?.trim());
+    if (!company.studyPrograms.length) missing.push('studyPrograms');
+    return missing;
+  }
+
   /** Verifikasi perusahaan hanya oleh admin scope universitas, karena perusahaan tidak terikat prodi. */
-  private async reviewerIds() {
+  async reviewerIds() {
     const admins = await this.prisma.user.findMany({
       where: {
         status: 'active',
@@ -138,24 +189,116 @@ export class CompaniesService {
     return admins.map((a) => a.id);
   }
 
-  private async assertReviewer(user: AuthUser) {
+  async assertReviewer(user: AuthUser) {
     if (!(await isUniversityScope(this.prisma, user))) {
       throw forbidden('Verifikasi perusahaan hanya untuk admin tingkat universitas.');
     }
   }
 
+  // ------------------------------------------------------------ admin: input perusahaan langsung
+
+  /**
+   * Admin mendaftarkan perusahaan mitra sendiri (mis. dari MoU atau kunjungan). Data dari admin dianggap terverifikasi,
+   * jadi perusahaan langsung berstatus approved. Akun login opsional; bisa dibuat sekarang atau belakangan.
+   */
+  async adminCreate(user: AuthUser, input: AdminCompanyInput, meta: RequestMeta) {
+    await this.assertReviewer(user);
+    const { account, studyProgramIds = [], ...profile } = input;
+    const programIds = await this.validPrograms(studyProgramIds);
+    if (account) await this.assertAccountFree(account.email);
+    const hash = account ? await argon2.hash(account.password) : null;
+    const now = new Date();
+
+    const company = await this.prisma.$transaction(async (tx) => {
+      const c = await tx.company.create({
+        data: {
+          ...profile,
+          // Tanpa kontak eksplisit, PIC akun jadi kontak korespondensi.
+          contactName: profile.contactName ?? account?.name ?? null,
+          contactEmail: profile.contactEmail ?? account?.email ?? null,
+          contactPhone: profile.contactPhone ?? account?.phone ?? null,
+          status: 'approved',
+          verifiedById: user.id,
+          verifiedAt: now,
+          studyPrograms: { create: programIds.map((studyProgramId) => ({ studyProgramId })) },
+        },
+      });
+      await tx.companyVerificationLog.create({
+        data: { companyId: c.id, fromStatus: null, toStatus: 'approved', reason: 'Didaftarkan langsung oleh admin kampus.', actorId: user.id },
+      });
+      if (account) await this.createOwner(tx, c.id, account, hash!, now);
+      await this.audit.log(
+        { userId: user.id, action: 'company.admin_create', subjectType: 'company', subjectId: c.id, newValues: { name: c.name, withAccount: !!account }, meta },
+        tx,
+      );
+      return c;
+    });
+    return { id: company.id, name: company.name, account: account ? { email: account.email.toLowerCase(), mustChangePassword: true } : null };
+  }
+
+  /** Buat akun login untuk perusahaan yang didaftarkan admin tanpa akun. */
+  async adminCreateAccount(user: AuthUser, companyId: bigint, account: CompanyAccountInput, meta: RequestMeta) {
+    await this.assertReviewer(user);
+    const company = await this.prisma.company.findFirst({ where: { id: companyId, deletedAt: null }, include: { _count: { select: { members: true } } } });
+    if (!company) throw notFound('Perusahaan');
+    if (company._count.members > 0) {
+      throw new AppException('CONFLICT', 'Perusahaan ini sudah punya akun. Minta pemilik akun memakai "Lupa sandi" bila tidak bisa masuk.', HttpStatus.CONFLICT);
+    }
+    await this.assertAccountFree(account.email);
+    const hash = await argon2.hash(account.password);
+    await this.prisma.$transaction(async (tx) => {
+      await this.createOwner(tx, companyId, account, hash, new Date());
+      await this.audit.log({ userId: user.id, action: 'company.admin_create_account', subjectType: 'company', subjectId: companyId, newValues: { email: account.email.toLowerCase() }, meta }, tx);
+    });
+    return { email: account.email.toLowerCase(), mustChangePassword: true };
+  }
+
+  /** Sandi sementara dari admin: email dianggap sudah dicek admin, dan sandi wajib diganti saat pertama masuk. */
+  private async createOwner(tx: Prisma.TransactionClient, companyId: bigint, a: CompanyAccountInput, hash: string, now: Date) {
+    const u = await tx.user.create({
+      data: {
+        name: a.name,
+        email: a.email.toLowerCase(),
+        phone: a.phone ?? null,
+        password: hash,
+        role: 'employer',
+        status: 'active',
+        emailVerifiedAt: now,
+        mustChangePassword: true,
+      },
+    });
+    await tx.companyUser.create({ data: { companyId, userId: u.id, role: 'owner' } });
+  }
+
+  private async assertAccountFree(email: string) {
+    if (await this.prisma.user.findUnique({ where: { email: email.toLowerCase() } })) {
+      throw new AppException('CONFLICT', 'Email akun ini sudah dipakai akun lain.', HttpStatus.CONFLICT);
+    }
+  }
+
+  private async validPrograms(ids: bigint[]) {
+    const unique = [...new Set(ids.map(String))].map(BigInt);
+    if (!unique.length) return unique;
+    const found = await this.prisma.studyProgram.count({ where: { id: { in: unique }, isActive: true, deletedAt: null } });
+    if (found !== unique.length) throw new AppException('VALIDATION_FAILED', 'Ada prodi yang tidak ditemukan atau sudah tidak aktif.', HttpStatus.UNPROCESSABLE_ENTITY);
+    return unique;
+  }
+
   async listForAdmin(user: AuthUser, status?: CompanyStatus) {
     await this.assertReviewer(user);
-    return this.prisma.company.findMany({
-      where: { deletedAt: null, status: status ?? { not: 'draft' } },
+    // Termasuk draf: perusahaan yang sudah mendaftar tetapi belum mengajukan, agar admin bisa memverifikasi manual.
+    const rows = await this.prisma.company.findMany({
+      where: { deletedAt: null, status },
       include: {
-        members: { include: { user: { select: { name: true, email: true, phone: true } } } },
+        members: { include: { user: { select: { name: true, email: true, phone: true, emailVerifiedAt: true, createdAt: true } } } },
         documents: true,
+        ...studyProgramsInclude,
         verificationLogs: { include: { actor: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 20 },
         _count: { select: { jobPostings: true } },
       },
       orderBy: { updatedAt: 'asc' },
     });
+    return rows.map((c) => ({ ...c, missingForSubmit: this.missingFields(c) }));
   }
 
   async transition(
@@ -170,7 +313,8 @@ export class CompaniesService {
     if (!company) throw notFound('Perusahaan');
 
     const allowed: Record<typeof action, CompanyStatus[]> = {
-      approve: ['pending'],
+      // Selain menyetujui pengajuan, admin boleh memverifikasi manual perusahaan yang belum/gagal mengajukan.
+      approve: ['pending', 'draft', 'rejected'],
       reject: ['pending'],
       suspend: ['approved'],
       restore: ['suspended'],
@@ -189,6 +333,8 @@ export class CompaniesService {
     }
 
     const to = target[action];
+    const manual = action === 'approve' && company.status !== 'pending';
+    if (manual) reason = ['Verifikasi manual oleh admin kampus.', reason?.trim()].filter(Boolean).join(' ');
     const memberIds = company.members.map((m) => m.userId);
     await this.prisma.$transaction(async (tx) => {
       await tx.company.update({
@@ -203,7 +349,7 @@ export class CompaniesService {
         data: { companyId: company.id, fromStatus: company.status, toStatus: to, reason, actorId: user.id },
       });
       await this.audit.log(
-        { userId: user.id, action: `company.${action}`, subjectType: 'company', subjectId: company.id, oldValues: { status: company.status }, newValues: { status: to, reason }, meta },
+        { userId: user.id, action: `company.${action}`, subjectType: 'company', subjectId: company.id, oldValues: { status: company.status }, newValues: { status: to, reason, manual }, meta },
         tx,
       );
       if (action === 'suspend') await this.closeJobsOnSuspend(company.id, company.name, tx);

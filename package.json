@@ -1,7 +1,10 @@
 {
   "name": "tracer",
   "private": true,
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "start": "node scripts/dev.mjs",
     "dev": "node scripts/dev.mjs",
@@ -13,5 +16,14 @@
     "db:wilayah": "npm run db:wilayah -w @tracer/api",
     "check:contrast": "node scripts/check-contrast.mjs",
     "typecheck": "npm run build:shared && npm run typecheck -w @tracer/api && npm run typecheck -w @tracer/web"
+  },
+  "allowScripts": {
+    "argon2@0.41.1": true,
+    "esbuild@0.21.5": true,
+    "msgpackr-extract@3.0.6": true,
+    "prisma@5.22.0": true,
+    "@nestjs/core@10.4.22": true,
+    "@prisma/client@5.22.0": true,
+    "@prisma/engines@5.22.0": true
   }
 }

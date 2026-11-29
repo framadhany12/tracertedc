@@ -23,7 +23,58 @@ export const companyStatusLabel: Record<CompanyStatus, string> = {
   suspended: 'Disuspend',
 };
 
-export const jobStatusLabel: Record<JobStatus, string> = { draft: 'Draf', published: 'Tayang', closed: 'Ditutup' };
+export const cooperationTypeLabel: Record<string, string> = {
+  rekrutmen: 'Rekrutmen lulusan',
+  magang: 'Magang / PKL mahasiswa',
+  penelitian: 'Penelitian & pengembangan',
+  pelatihan: 'Pelatihan & sertifikasi',
+  praktisi_mengajar: 'Praktisi mengajar / kuliah tamu',
+  lainnya: 'Lainnya',
+};
+
+/** "Magang / PKL mahasiswa, Rekrutmen lulusan" — urut sesuai daftar label, bukan urutan simpan. */
+export const cooperationTypesText = (types: { type: string }[]) => {
+  const picked = new Set(types.map((t) => t.type));
+  return Object.keys(cooperationTypeLabel)
+    .filter((k) => picked.has(k))
+    .map((k) => cooperationTypeLabel[k])
+    .join(', ');
+};
+
+export const cooperationStatusLabel: Record<string, string> = {
+  submitted: 'Diajukan',
+  in_review: 'Ditinjau',
+  accepted: 'Diterima',
+  rejected: 'Ditolak',
+  cancelled: 'Dibatalkan',
+};
+
+export const seminarModeLabel: Record<string, string> = { offline: 'Luring', online: 'Daring', hybrid: 'Hybrid' };
+export const seminarStatusLabel: Record<string, string> = { draft: 'Draf', published: 'Tayang', cancelled: 'Dibatalkan' };
+/** Label status di admin: seminar tayang yang jadwalnya lewat menjadi Terlaksana. */
+export const seminarPhaseLabel: Record<string, string> = {
+  draft: 'Draf',
+  pending: 'Menunggu verifikasi',
+  rejected: 'Ditolak',
+  upcoming: 'Tayang',
+  ongoing: 'Berlangsung',
+  completed: 'Terlaksana',
+  cancelled: 'Dibatalkan',
+};
+export const participantTypeLabel: Record<string, string> = {
+  alumni: 'Alumni Politeknik TEDC',
+  mahasiswa: 'Mahasiswa',
+  umum: 'Umum',
+  perusahaan: 'Perwakilan perusahaan',
+};
+
+export const jobStatusLabel: Record<JobStatus, string> = {
+  draft: 'Draf',
+  pending: 'Menunggu verifikasi',
+  rejected: 'Ditolak',
+  published: 'Tayang',
+  closed: 'Ditutup',
+};
 
 export const employmentTypeLabel: Record<string, string> = {
   full_time: 'Penuh waktu',

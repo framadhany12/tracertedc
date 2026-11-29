@@ -16,6 +16,9 @@ import { CareerModule } from './modules/career/career.module';
 import { CompaniesModule } from './modules/companies/companies.module';
 import { JobsModule } from './modules/jobs/jobs.module';
 import { MasterModule } from './modules/master/master.controller';
+import { SeminarsModule } from './modules/seminars/seminars.module';
+import { SiteInfoModule } from './modules/site-info/site-info.module';
+import { CareerReportsModule } from './modules/career-reports/career-reports.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SettingsModule } from './modules/settings/settings.service';
 import { TracerModule } from './modules/tracer/tracer.module';
@@ -59,6 +62,9 @@ import { StatsModule } from './modules/stats/stats.module';
     JobsModule,
     ApplicationsModule,
     MasterModule,
+    SeminarsModule,
+    SiteInfoModule,
+    CareerReportsModule,
     ImportsModule,
     QuestionnairesModule,
     DocumentsModule,
