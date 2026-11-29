@@ -1,10 +1,11 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, ButtonLink, cx, EmptyState, ErrorState, Loading, Notice, PageHeader } from '../../components/ui';
+import { RevisionHistory } from '../../components/tracer/RevisionHistory';
+import { Badge, Button, ButtonLink, Card, cx, EmptyState, ErrorState, Loading, Notice, PageHeader } from '../../components/ui';
 import { ApiError, get, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { formatDate, formatDateTime, formatTime } from '../../lib/format';
-import type { AnswerValue, Question, TracerCurrent } from '../../lib/types';
+import type { AnswerValue, Question, TracerCurrent, TracerRevision } from '../../lib/types';
 import { QuestionInput } from './QuestionInput';
 import { Answers, sectionProgress, visibleQuestions } from './tracerLogic';
 
@@ -32,7 +33,8 @@ export function TracerPage() {
       </>
     );
   }
-  return <TracerForm key={data.response.id} data={data} />;
+  // Mulai/selesai memperbarui = formulir baru (sumber jawaban berganti antara terkirim dan draf).
+  return <TracerForm key={`${data.response.id}-${data.response.revising}`} data={data} />;
 }
 
 function TracerForm({ data }: { data: TracerCurrent }) {
@@ -55,7 +57,8 @@ function TracerForm({ data }: { data: TracerCurrent }) {
   const [missing, setMissing] = useState<Set<string>>(new Set());
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [done, setDone] = useState(response.status === 'selesai');
+  const [done, setDone] = useState(response.status === 'selesai' && !response.revising);
+  const revising = response.revising;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const answersRef = useRef(answers);
   answersRef.current = answers;
@@ -119,6 +122,8 @@ function TracerForm({ data }: { data: TracerCurrent }) {
       await reload();
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
       queryClient.invalidateQueries({ queryKey: ['tracer'] });
+      queryClient.invalidateQueries({ queryKey: ['tracer-revisions', response.id] });
+      queryClient.invalidateQueries({ queryKey: ['alumni-access'] });
       window.scrollTo({ top: 0 });
     } catch (e) {
       if (e instanceof ApiError && Array.isArray(e.meta?.missing)) {
@@ -135,24 +140,7 @@ function TracerForm({ data }: { data: TracerCurrent }) {
     }
   }
 
-  if (done) {
-    return (
-      <div className="max-w-prose">
-        <PageHeader eyebrow={data.period!.name} title="Kuesioner sudah terkirim">
-          Terima kasih. Jawaban Anda tercatat sebagai data resmi lulusan, dan riwayat karier Anda ikut diperbarui.
-        </PageHeader>
-        <Notice
-          tone="success"
-          title="Job portal sudah terbuka"
-          action={<ButtonLink to="/lowongan" variant="accent">Lihat lowongan</ButtonLink>}
-        >
-          Lamar ke perusahaan mitra yang sudah diverifikasi kampus.
-        </Notice>
-        {response.submittedAt && <p className="mt-6 text-body-sm text-steel">Dikirim {formatDateTime(response.submittedAt)}.</p>}
-        <p className="mt-2 text-body-sm text-steel">Salah mengisi? Minta admin tracer kampus membuka ulang kuesioner Anda untuk koreksi.</p>
-      </div>
-    );
-  }
+  if (done) return <TracerDone data={data} />;
 
   const isLast = current >= shownSections.length - 1;
   const sectionIndexLabel = `Bagian ${current + 1} dari ${shownSections.length}`;
@@ -211,6 +199,17 @@ function TracerForm({ data }: { data: TracerCurrent }) {
             </Notice>
           </div>
         )}
+        {revising && (
+          <div className="mt-6">
+            <Notice
+              tone="info"
+              title={`Memperbarui jawaban (pengisian ke-${response.revisionCount + 1})`}
+              action={<CancelRevision responseId={response.id} />}
+            >
+              Ubah jawaban yang sudah tidak sesuai, lalu kirim di bagian terakhir. Jawaban yang sudah terkirim tetap tersimpan sebagai riwayat dan tidak berubah.
+            </Notice>
+          </div>
+        )}
         {response.reopenedAt && writable && (
           <div className="mt-6">
             <Notice tone="info" title="Dibuka ulang untuk koreksi">
@@ -258,7 +257,7 @@ function TracerForm({ data }: { data: TracerCurrent }) {
           </Button>
           {isLast ? (
             <Button variant="accent" busy={submitting} disabled={!writable} onClick={submit}>
-              {submitting ? 'Mengirim…' : 'Kirim kuesioner'}
+              {submitting ? 'Mengirim…' : revising ? 'Kirim pembaruan' : 'Kirim kuesioner'}
             </Button>
           ) : (
             <Button onClick={() => go(current + 1)}>Bagian berikutnya</Button>
@@ -290,6 +289,82 @@ function TracerForm({ data }: { data: TracerCurrent }) {
         </div>
       </aside>
     </div>
+  );
+}
+
+/** Layar setelah kuesioner terkirim: status akses, tombol perbarui jawaban, dan riwayat pengisian. */
+function TracerDone({ data }: { data: TracerCurrent }) {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const response = data.response!;
+  const history = useQuery({
+    queryKey: ['tracer-revisions', response.id],
+    queryFn: () => get<TracerRevision[]>(`/alumni/tracer/${response.id}/revisions`),
+  });
+  const start = useMutation({
+    mutationFn: () => post(`/alumni/tracer/${response.id}/revision`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tracer'] });
+      window.scrollTo({ top: 0 });
+    },
+  });
+  const lastSent = response.lastRevisedAt ?? response.submittedAt;
+
+  return (
+    <div className="max-w-[860px]">
+      <PageHeader eyebrow={data.period!.name} title="Kuesioner sudah terkirim">
+        Terima kasih. Jawaban Anda tercatat sebagai data resmi lulusan, dan riwayat karier Anda ikut diperbarui.
+      </PageHeader>
+      {user?.portalOpen ? (
+        <Notice tone="success" title="Menu alumni sudah terbuka" action={<ButtonLink to="/lowongan" variant="accent">Lihat lowongan</ButtonLink>}>
+          Lamar ke perusahaan mitra yang sudah diverifikasi kampus dan daftar seminar.
+        </Notice>
+      ) : (
+        <Notice tone="warn" title="Satu langkah lagi: lengkapi profil" action={<ButtonLink to="/profil">Lengkapi profil</ButtonLink>}>
+          Lowongan, undangan perusahaan, lamaran, dan seminar terbuka setelah profil Anda lengkap.
+        </Notice>
+      )}
+
+      <Card className="mt-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h2 className="text-h5">Ada perubahan sejak pengisian terakhir?</h2>
+            <p className="mt-1 text-body-sm text-steel">
+              Perbarui jawaban bila pekerjaan atau kondisi Anda berubah. Pembaruan dicatat sebagai pengisian baru; jawaban yang sudah terkirim tidak diubah dan tetap ada di riwayat.
+            </p>
+            {lastSent && <p className="mt-2 text-body-sm text-steel">Terakhir dikirim {formatDateTime(lastSent)} · {response.revisionCount} kali pengisian.</p>}
+          </div>
+          {response.canRevise && (
+            <Button className="shrink-0" busy={start.isPending} onClick={() => start.mutate()}>
+              Perbarui jawaban
+            </Button>
+          )}
+        </div>
+        {!response.canRevise && (
+          <p className="mt-3 text-body-sm text-steel">Periode tracer sudah ditutup, jadi jawaban tidak bisa diperbarui. Catat perubahan pekerjaan di menu Riwayat karier.</p>
+        )}
+        {start.error && <div className="mt-3"><Notice tone="error">{(start.error as Error).message}</Notice></div>}
+      </Card>
+
+      <section className="mt-8" aria-labelledby="riwayat-tracer">
+        <h2 id="riwayat-tracer" className="text-h5">Riwayat pengisian</h2>
+        <p className="mb-4 mt-1 text-body-sm text-steel">Setiap pengiriman tersimpan apa adanya dan tidak bisa diedit.</p>
+        {history.isPending ? <Loading what="riwayat" /> : history.isError ? <ErrorState error={history.error} retry={() => history.refetch()} /> : <RevisionHistory revisions={history.data} />}
+      </section>
+    </div>
+  );
+}
+
+function CancelRevision({ responseId }: { responseId: string }) {
+  const queryClient = useQueryClient();
+  const cancel = useMutation({
+    mutationFn: () => post(`/alumni/tracer/${responseId}/revision/cancel`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tracer'] }),
+  });
+  return (
+    <Button variant="secondary" busy={cancel.isPending} onClick={() => cancel.mutate()}>
+      Batalkan pembaruan
+    </Button>
   );
 }
 

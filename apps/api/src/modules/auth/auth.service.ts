@@ -179,7 +179,8 @@ export class AuthService {
       where: { id: userId },
       include: { companyMembership: { include: { company: { select: { status: true, rejectionReason: true } } } } },
     });
-    const tracerCompleted = user.role === 'alumni' ? (await this.tracer.portalGate(user.id)).open : null;
+    const gate = user.role === 'alumni' ? await this.tracer.accessGate(user.id).catch(() => null) : null;
+    const tracerCompleted = gate ? gate.tracer.completed : null;
     return {
       id: user.id.toString(),
       name: user.name,
@@ -187,6 +188,8 @@ export class AuthService {
       mustChangePassword: user.mustChangePassword,
       consentRequired: user.role === 'alumni' && !(await this.prisma.consent.findFirst({ where: { userId: user.id, type: 'data_processing' }, select: { id: true } })),
       tracerCompleted,
+      profileCompleted: gate ? gate.profile.complete : null,
+      portalOpen: gate ? gate.open : null,
       companyStatus: user.companyMembership?.company.status ?? null,
       companyRejectionReason: user.companyMembership?.company.rejectionReason ?? null,
       emailVerified: !!user.emailVerifiedAt,

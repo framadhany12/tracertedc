@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Channel, Prisma } from '@prisma/client';
 import * as argon2 from 'argon2';
+import { DEFAULT_ALUMNI_PASSWORD } from '../imports/import-rows';
 import { AppException, notFound } from '../../common/app-exception';
 import { scopedStudyProgramIds } from '../../common/admin-scope';
 import type { AuthUser, RequestMeta } from '../../common/decorators';
@@ -199,6 +200,10 @@ export class AccountsService {
     }
     this.assertPassword(next);
     if (next === current) throw new AppException('VALIDATION_FAILED', 'Kata sandi baru harus berbeda dari yang lama.', HttpStatus.UNPROCESSABLE_ENTITY);
+    // Sandi awal impor diketahui semua alumni, jadi tidak boleh dipakai sebagai sandi pribadi.
+    if (next.toLowerCase() === DEFAULT_ALUMNI_PASSWORD) {
+      throw new AppException('VALIDATION_FAILED', 'Sandi awal bawaan tidak boleh dipakai lagi. Buat sandi pribadi.', HttpStatus.UNPROCESSABLE_ENTITY);
+    }
     const needsConsent = user.role === 'alumni' && !(await this.prisma.consent.findFirst({ where: { userId, type: 'data_processing' } }));
     if (needsConsent && !consent) {
       throw new AppException('VALIDATION_FAILED', 'Setujui pernyataan pemrosesan data pribadi untuk melanjutkan.', HttpStatus.UNPROCESSABLE_ENTITY);

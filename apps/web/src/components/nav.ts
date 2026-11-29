@@ -18,7 +18,8 @@ export function navFor(user: MeResponse, site: { accreditationUrl?: string | nul
   if (user.twoFactorSetupRequired || user.mustChangePassword) return [{ title: 'Akun', items: [{ to: '/keamanan', label: 'Keamanan akun', icon: 'lock' }] }];
 
   if (user.role === 'alumni') {
-    const locked = !user.tracerCompleted;
+    // Terkunci sampai profil lengkap DAN kuesioner tracer terkirim (ditegakkan juga di API).
+    const locked = !user.portalOpen;
     return [
       {
         title: 'Kewajiban',
@@ -33,7 +34,7 @@ export function navFor(user: MeResponse, site: { accreditationUrl?: string | nul
           { to: '/lowongan', label: 'Lowongan', icon: 'briefcase', locked },
           { to: '/undangan', label: 'Undangan perusahaan', icon: 'inbox', locked },
           { to: '/lamaran', label: 'Lamaran saya', icon: 'send', locked },
-          { to: '/seminar-alumni', label: 'Seminar', icon: 'calendar' },
+          { to: '/seminar-alumni', label: 'Seminar', icon: 'calendar', locked },
           { to: '/pesan', label: 'Pesan', icon: 'chat', badge: 'messages' },
           { to: '/karier', label: 'Riwayat karier', icon: 'timeline' },
           { to: '/profil', label: 'Profil & dokumen', icon: 'user' },

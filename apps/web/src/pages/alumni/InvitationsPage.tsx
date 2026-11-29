@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { PortalLocked } from '../../components/status';
+import { isPortalLocked, PortalLocked } from '../../components/status';
 import { Badge, Button, Card, EmptyState, ErrorState, Loading, Notice, PageHeader } from '../../components/ui';
-import { ApiError, get, post } from '../../lib/api';
+import { get, post } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { workModeLabel } from '../../lib/labels';
 
@@ -31,7 +31,7 @@ export function InvitationsPage() {
   });
 
   if (query.isPending) return <Loading what="undangan" />;
-  if (query.error instanceof ApiError && query.error.code === 'TRACER_NOT_COMPLETED') return <PortalLocked />;
+  if (isPortalLocked(query.error)) return <PortalLocked />;
   if (query.isError) return <ErrorState error={query.error} retry={() => query.refetch()} />;
 
   return (

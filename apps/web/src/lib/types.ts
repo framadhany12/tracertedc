@@ -44,6 +44,13 @@ export interface TracerCurrent {
     reopenedAt: string | null;
     reopenReason: string | null;
     writable: boolean;
+    /** Sedang memperbarui jawaban yang sudah terkirim (draf terpisah). */
+    revising: boolean;
+    revisionStartedAt: string | null;
+    lastRevisedAt: string | null;
+    /** Jumlah pengisian yang sudah dikirim (riwayat). */
+    revisionCount: number;
+    canRevise: boolean;
   } | null;
   questionnaire: { id: Id; title: string; sections: Section[] } | null;
   answers: { questionId: Id; value: AnswerValue }[];
@@ -141,6 +148,28 @@ export interface Skill {
   name: string;
 }
 
+export interface ProfileCheck {
+  key: 'headline' | 'summary' | 'domicile' | 'email' | 'phone' | 'skills' | 'cv';
+  label: string;
+  done: boolean;
+}
+
+/** Status akses portal alumni: profil lengkap + kuesioner tracer terkirim. */
+export interface AccessGate {
+  open: boolean;
+  profile: { complete: boolean; missing: string[] };
+  tracer: { completed: boolean; periodId: string | null };
+}
+
+/** Satu pengiriman kuesioner dalam riwayat pengisian. */
+export interface TracerRevision {
+  revisionNo: number;
+  submittedAt: string;
+  isInitial: boolean;
+  changedCount: number;
+  items: { questionId: Id; code: string | null; section: string; question: string; answer: string; changed: boolean }[];
+}
+
 export interface AlumniProfile {
   id: Id;
   nim: string;
@@ -156,6 +185,10 @@ export interface AlumniProfile {
   openToWork: boolean;
   talentVisible: boolean;
   profileCompleteness: number;
+  checklist: ProfileCheck[];
+  profileComplete: boolean;
+  emailLocked: boolean;
+  phoneLocked: boolean;
   studyProgram: StudyProgramRef;
   skills: { skillId: Id; skill: Skill }[];
   documents: { id: Id; type: string; title: string }[];

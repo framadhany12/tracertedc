@@ -27,9 +27,11 @@ test('matchPages mencocokkan label menu tanpa membedakan huruf besar', () => {
   assert.equal(hits[0].key, 'page:/lowongan');
 });
 
-test('sourcesFor alumni: lowongan hanya setelah tracer selesai', () => {
-  assert.deepEqual(sourcesFor({ role: 'alumni', tracerCompleted: true }), ['jobs']);
-  assert.deepEqual(sourcesFor({ role: 'alumni', tracerCompleted: false }), []);
+test('sourcesFor alumni: lowongan hanya setelah tracer selesai DAN profil lengkap', () => {
+  assert.deepEqual(sourcesFor({ role: 'alumni', tracerCompleted: true, portalOpen: true }), ['jobs']);
+  // Tracer selesai tapi profil belum lengkap: portal masih terkunci.
+  assert.deepEqual(sourcesFor({ role: 'alumni', tracerCompleted: true, portalOpen: false }), []);
+  assert.deepEqual(sourcesFor({ role: 'alumni', tracerCompleted: false, portalOpen: false }), []);
 });
 
 test('sourcesFor perusahaan: hanya yang sudah approved', () => {

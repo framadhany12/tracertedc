@@ -1,9 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { MouseEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ApplicationBadge, PortalLocked } from '../../components/status';
+import { ApplicationBadge, isPortalLocked, PortalLocked } from '../../components/status';
 import { Badge, ButtonLink, cx, EmptyState, ErrorState, Loading, PageHeader, SearchInput, Select } from '../../components/ui';
-import { ApiError, get } from '../../lib/api';
+import { get } from '../../lib/api';
 import { formatDate, salaryLabel } from '../../lib/format';
 import { employmentTypeLabel, workModeLabel } from '../../lib/labels';
 import type { AlumniJob } from '../../lib/types';
@@ -72,7 +72,7 @@ export function JobsPage() {
     placeholderData: keepPreviousData,
   });
 
-  if (jobs.error instanceof ApiError && jobs.error.code === 'TRACER_NOT_COMPLETED') return <PortalLocked />;
+  if (isPortalLocked(jobs.error)) return <PortalLocked />;
   const filtered = !!(debouncedQ || workMode || employmentType || matchingOnly);
   const list = jobs.data ?? [];
   const selectedId = params.get('lowongan');

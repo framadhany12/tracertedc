@@ -19,8 +19,12 @@ interface Batch {
 }
 
 interface BatchDetail extends Batch {
-  sample: { nim: string; name: string; pddiktiCode: string; graduationDate: string; email: string | null; phone: string | null; action: 'new' | 'update' }[];
+  sample: { nim: string; name: string; pddiktiCode: string; graduationDate: string; email: string | null; phone: string | null; action: 'new' | 'update'; customPassword: boolean }[];
   errors: { row: number; nim: string; messages: string[] }[];
+  customPasswordRows: number;
+  defaultPassword: string;
+  /** Ringkasan akun setelah impor selesai (batch lama: null). */
+  accounts: { created: number; activated: number; kept: number; customPassword: number } | null;
 }
 
 const statusLabel: Record<BatchStatus, [string, 'neutral' | 'warn' | 'success' | 'error' | 'info']> = {
@@ -65,6 +69,13 @@ export function ImportPage() {
       <PageHeader eyebrow="Alumni" title="Impor data alumni">
         Unggah data lulusan dari Excel atau CSV. Sistem memvalidasi setiap baris dan menampilkan pratinjau sebelum data disimpan. Impor ulang NIM yang sama memperbarui data tanpa membuat akun ganda.
       </PageHeader>
+
+      <div className="mb-4">
+        <Notice tone="info" title="Akun alumni langsung dibuat saat impor">
+          Setiap alumni hasil impor mendapat akun aktif. <strong>Username: NIM</strong> (atau email), <strong>sandi awal: <Mono>poltektedc123</Mono></strong>, atau isi kolom
+          {' '}<Mono>password</Mono> di template untuk sandi awal per alumni. Alumni wajib mengganti sandi saat login pertama. Akun yang sudah aktif tidak diubah sandinya.
+        </Notice>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <Card>
@@ -125,10 +136,10 @@ export function ImportPage() {
           <h2 className="text-h5">Langkah impor</h2>
           <ol className="mt-4 flex flex-col gap-4">
             {[
-              ['Unduh template', 'Isi satu baris per lulusan. Kode prodi memakai kode jurusan di menu Jurusan.'],
+              ['Unduh template', 'Isi satu baris per lulusan. Kode prodi memakai kode di menu Jurusan. Kolom password opsional: kosongkan untuk sandi awal bawaan.'],
               ['Unggah & validasi', 'Setiap baris dicek: NIM, kode prodi dalam cakupan Anda, tanggal lulus, email, dan nomor HP.'],
               ['Tinjau pratinjau', 'Lihat baris baru, baris yang memperbarui data lama, dan baris error beserta alasannya.'],
-              ['Konfirmasi', 'Baris valid disimpan. Baris error bisa diunduh untuk diperbaiki lalu diunggah ulang.'],
+              ['Konfirmasi', 'Baris valid disimpan dan akun alumni langsung aktif. Baris error bisa diunduh untuk diperbaiki lalu diunggah ulang.'],
             ].map(([t, d], i) => (
               <li key={t} className="grid grid-cols-[28px_minmax(0,1fr)] gap-3">
                 <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-soft text-caption font-semibold text-brand-deep">{i + 1}</span>
@@ -199,8 +210,8 @@ function BatchDetailView({ id }: { id: string }) {
         <>
           <p className="eyebrow mb-2">Contoh baris valid (maks 20)</p>
           <div className="relative overflow-x-auto">
-            <table className="data-table min-w-[640px]">
-              <thead><tr><th className="font-medium">NIM</th><th className="font-medium">Nama</th><th className="font-medium">Prodi</th><th className="font-medium">Lulus</th><th className="font-medium">Aksi</th></tr></thead>
+            <table className="data-table min-w-[720px]">
+              <thead><tr><th className="font-medium">NIM</th><th className="font-medium">Nama</th><th className="font-medium">Prodi</th><th className="font-medium">Lulus</th><th className="font-medium">Sandi awal</th><th className="font-medium">Aksi</th></tr></thead>
               <tbody>
                 {d.sample.map((r) => (
                   <tr key={r.nim + r.pddiktiCode}>
@@ -208,6 +219,7 @@ function BatchDetailView({ id }: { id: string }) {
                     <td>{r.name}{!r.email && !r.phone && <span className="ml-2"><Badge tone="warn">Tanpa kontak</Badge></span>}</td>
                     <td><Mono>{r.pddiktiCode}</Mono></td>
                     <td>{formatDate(r.graduationDate)}</td>
+                    <td>{r.customPassword ? <Badge tone="info">Dari file</Badge> : <span className="text-steel">Bawaan</span>}</td>
                     <td>{r.action === 'new' ? 'Baru' : 'Perbarui'}</td>
                   </tr>
                 ))}
@@ -228,6 +240,12 @@ function BatchDetailView({ id }: { id: string }) {
         </div>
       )}
       {act.error && <div className="mt-3"><Notice tone="error">{(act.error as Error).message}</Notice></div>}
+      {d.status === 'preview' && (d.newRows > 0 || d.updatedRows > 0) && (
+        <p className="mt-4 text-body-sm text-steel">
+          Akun baru memakai sandi awal <Mono>{d.defaultPassword}</Mono>
+          {d.customPasswordRows > 0 && <>, kecuali {d.customPasswordRows} baris yang mengisi kolom password</>}. Akun yang sudah aktif tidak diubah.
+        </p>
+      )}
       {d.status === 'preview' && (
         <div className="mt-4 flex flex-wrap gap-2">
           <Button busy={act.isPending && act.variables === 'confirm'} disabled={!d.newRows && !d.updatedRows} onClick={() => act.mutate('confirm')}>
@@ -236,7 +254,23 @@ function BatchDetailView({ id }: { id: string }) {
           <Button variant="ghost" busy={act.isPending && act.variables === 'cancel'} onClick={() => act.mutate('cancel')}>Batalkan</Button>
         </div>
       )}
-      {d.status === 'completed' && <p className="mt-3 text-body-sm text-success">Tersimpan. Buat akun alumni baru dari menu Data & akun alumni (filter batch ini lewat tahun lulus atau status "Belum dibuat").</p>}
+      {d.status === 'completed' && (
+        <div className="mt-3">
+          <Notice tone="success" title="Data tersimpan">
+            {d.accounts ? (
+              <>
+                {d.accounts.created} akun baru dibuat
+                {d.accounts.activated > 0 && <>, {d.accounts.activated} akun diaktifkan</>}
+                {d.accounts.kept > 0 && <>, {d.accounts.kept} akun aktif tidak diubah</>}. Alumni masuk dengan NIM dan sandi awal{' '}
+                <Mono>{d.defaultPassword}</Mono>
+                {d.accounts.customPassword > 0 && <> ({d.accounts.customPassword} alumni memakai sandi dari file)</>}, lalu wajib menggantinya.
+              </>
+            ) : (
+              'Impor selesai.'
+            )}
+          </Notice>
+        </div>
+      )}
     </div>
   );
 }

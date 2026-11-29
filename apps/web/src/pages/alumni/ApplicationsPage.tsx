@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ApplicationBadge, PortalLocked } from '../../components/status';
+import { ApplicationBadge, isPortalLocked, PortalLocked } from '../../components/status';
 import { Button, ButtonLink, Card, EmptyState, ErrorState, Field, Input, Loading, Notice, PageHeader, Textarea } from '../../components/ui';
-import { ApiError, get, post } from '../../lib/api';
+import { get, post } from '../../lib/api';
 import { formatDate, formatDateTime, isoDate } from '../../lib/format';
 import { applicationStatusLabel } from '../../lib/labels';
 import type { AlumniApplication, Interview } from '../../lib/types';
@@ -11,7 +11,7 @@ export function ApplicationsPage() {
   const query = useQuery({ queryKey: ['applications'], queryFn: () => get<AlumniApplication[]>('/alumni/applications') });
 
   if (query.isPending) return <Loading what="lamaran" />;
-  if (query.error instanceof ApiError && query.error.code === 'TRACER_NOT_COMPLETED') return <PortalLocked />;
+  if (isPortalLocked(query.error)) return <PortalLocked />;
   if (query.isError) return <ErrorState error={query.error} retry={() => query.refetch()} />;
 
   return (

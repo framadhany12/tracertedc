@@ -1,7 +1,13 @@
 import { normalizePhone } from '../../infra/crypto';
 
 export const IMPORT_COLUMNS = ['nim', 'nama', 'email', 'no_hp', 'kode_prodi', 'tahun_masuk', 'tanggal_lulus', 'ipk', 'jenis_kelamin'] as const;
-export type RawRow = Partial<Record<(typeof IMPORT_COLUMNS)[number], unknown>>;
+/** Kolom opsional: file lama tanpa kolom ini tetap diterima. */
+export const OPTIONAL_COLUMNS = ['password'] as const;
+export type RawRow = Partial<Record<(typeof IMPORT_COLUMNS)[number] | (typeof OPTIONAL_COLUMNS)[number], unknown>>;
+
+/** Sandi awal akun alumni hasil impor bila kolom password kosong. Wajib diganti saat login pertama. */
+export const DEFAULT_ALUMNI_PASSWORD = 'poltektedc123';
+export const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d).{8,100}$/;
 
 export interface CleanRow {
   nim: string;
@@ -13,6 +19,8 @@ export interface CleanRow {
   graduationDate: string;
   gpa: number | null;
   gender: 'L' | 'P' | null;
+  /** Sandi awal khusus dari file (teks asli); di-hash sebelum pratinjau disimpan. null = sandi bawaan. */
+  password: string | null;
 }
 
 export interface RowError {
@@ -53,6 +61,7 @@ export function validateRow(raw: RawRow, rowNo: number, allowedCodes: Set<string
   const gpaRaw = text(raw.ipk).replace(',', '.');
   const entryRaw = text(raw.tahun_masuk);
   const genderRaw = text(raw.jenis_kelamin).toUpperCase();
+  const password = text(raw.password);
 
   if (!nim) messages.push('NIM wajib diisi');
   if (!name) messages.push('Nama wajib diisi');
@@ -68,6 +77,7 @@ export function validateRow(raw: RawRow, rowNo: number, allowedCodes: Set<string
   const entryYear = entryRaw ? Number(entryRaw) : null;
   if (entryYear !== null && (!Number.isInteger(entryYear) || entryYear < 1950 || entryYear > today.getFullYear())) messages.push('Tahun masuk tidak valid');
   if (genderRaw && !['L', 'P'].includes(genderRaw)) messages.push('Jenis kelamin diisi L atau P');
+  if (password && !PASSWORD_RULE.test(password)) messages.push('Password minimal 8 karakter dan memuat huruf serta angka (kosongkan untuk sandi bawaan)');
 
   if (messages.length) return { row: rowNo, nim, messages };
   return {
@@ -80,6 +90,7 @@ export function validateRow(raw: RawRow, rowNo: number, allowedCodes: Set<string
     graduationDate: grad!,
     gpa,
     gender: (genderRaw || null) as 'L' | 'P' | null,
+    password: password || null,
   };
 }
 

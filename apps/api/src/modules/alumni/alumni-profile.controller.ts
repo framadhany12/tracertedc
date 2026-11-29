@@ -12,6 +12,8 @@ class UpdateProfileDto {
   @IsOptional() @IsString() @MaxLength(5000) summary?: string;
   @IsOptional() @IsString() @MaxLength(100) province?: string;
   @IsOptional() @IsString() @MaxLength(100) city?: string;
+  @IsOptional() @IsString() @MaxLength(150) email?: string;
+  @IsOptional() @IsString() @MaxLength(30) phone?: string;
   @IsOptional() @IsBoolean() openToWork?: boolean;
   @IsOptional() @IsBoolean() talentVisible?: boolean;
   @IsOptional() @IsArray() @Transform(({ value }) => (Array.isArray(value) ? value.map((v: string) => BigInt(v)) : value))

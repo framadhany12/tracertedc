@@ -84,6 +84,10 @@ export interface MeResponse {
   /** Alumni yang diaktifkan admin belum memberi persetujuan pemrosesan data (UU PDP). */
   consentRequired: boolean;
   tracerCompleted: boolean | null;
+  /** Alumni: semua butir profil wajib sudah terisi. */
+  profileCompleted: boolean | null;
+  /** Alumni: lowongan, undangan, lamaran, seminar terbuka (profil lengkap + kuesioner terkirim). */
+  portalOpen: boolean | null;
   companyStatus: CompanyStatus | null;
   companyRejectionReason: string | null;
   emailVerified: boolean;

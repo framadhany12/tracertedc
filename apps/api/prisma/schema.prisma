@@ -868,29 +868,49 @@ model TracerPeriodStudyProgram {
 }
 
 model TracerResponse {
-  id             BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
-  tracerPeriodId BigInt       @map("tracer_period_id") @db.UnsignedBigInt
-  alumniId       BigInt       @map("alumni_id") @db.UnsignedBigInt
-  status         TracerStatus @default(belum_mengisi)
-  startedAt      DateTime?    @map("started_at") @db.Timestamp(0)
-  lastSavedAt    DateTime?    @map("last_saved_at") @db.Timestamp(0)
-  submittedAt    DateTime?    @map("submitted_at") @db.Timestamp(0) // pernah selesai → gate job portal
-  reopenedAt     DateTime?    @map("reopened_at") @db.Timestamp(0)
-  reopenedById   BigInt?      @map("reopened_by") @db.UnsignedBigInt
-  reopenReason   String?      @map("reopen_reason") @db.VarChar(255)
-  lastRemindedAt DateTime?    @map("last_reminded_at") @db.Timestamp(0)
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamp(0)
-  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamp(0)
+  id                BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  tracerPeriodId    BigInt       @map("tracer_period_id") @db.UnsignedBigInt
+  alumniId          BigInt       @map("alumni_id") @db.UnsignedBigInt
+  status            TracerStatus @default(belum_mengisi)
+  startedAt         DateTime?    @map("started_at") @db.Timestamp(0)
+  lastSavedAt       DateTime?    @map("last_saved_at") @db.Timestamp(0)
+  submittedAt       DateTime?    @map("submitted_at") @db.Timestamp(0) // pernah selesai → gate job portal
+  reopenedAt        DateTime?    @map("reopened_at") @db.Timestamp(0)
+  reopenedById      BigInt?      @map("reopened_by") @db.UnsignedBigInt
+  reopenReason      String?      @map("reopen_reason") @db.VarChar(255)
+  lastRemindedAt    DateTime?    @map("last_reminded_at") @db.Timestamp(0)
+  /// Draf pembaruan setelah selesai (array jawaban). Jawaban terkirim tetap utuh sampai pembaruan dikirim.
+  revisionDraft     Json?        @map("revision_draft")
+  revisionStartedAt DateTime?    @map("revision_started_at") @db.Timestamp(0)
+  lastRevisedAt     DateTime?    @map("last_revised_at") @db.Timestamp(0)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamp(0)
 
-  tracerPeriod  TracerPeriod   @relation(fields: [tracerPeriodId], references: [id], onDelete: Cascade)
-  alumni        Alumni         @relation(fields: [alumniId], references: [id], onDelete: Cascade)
-  reopenedBy    User?          @relation(fields: [reopenedById], references: [id])
+  tracerPeriod  TracerPeriod             @relation(fields: [tracerPeriodId], references: [id], onDelete: Cascade)
+  alumni        Alumni                   @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  reopenedBy    User?                    @relation(fields: [reopenedById], references: [id])
   answers       TracerAnswer[]
   careerEntries CareerEntry[]
+  revisions     TracerResponseRevision[]
 
   @@unique([tracerPeriodId, alumniId], map: "uq_response")
   @@index([tracerPeriodId, status], map: "idx_response_status")
   @@map("tracer_responses")
+}
+
+/// Riwayat pengisian tracer: snapshot jawaban setiap kali dikirim. Tidak pernah diubah atau dihapus oleh alumni.
+model TracerResponseRevision {
+  id               BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tracerResponseId BigInt   @map("tracer_response_id") @db.UnsignedBigInt
+  revisionNo       Int      @map("revision_no") @db.UnsignedSmallInt
+  submittedAt      DateTime @map("submitted_at") @db.Timestamp(0)
+  answers          Json
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamp(0)
+
+  tracerResponse TracerResponse @relation(fields: [tracerResponseId], references: [id], onDelete: Cascade)
+
+  @@unique([tracerResponseId, revisionNo], map: "uq_response_revision")
+  @@map("tracer_response_revisions")
 }
 
 model TracerAnswer {

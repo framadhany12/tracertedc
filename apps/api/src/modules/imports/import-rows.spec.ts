@@ -29,4 +29,23 @@ describe('validateRow', () => {
     const r = validateRow({ nim: '1', nama: 'B', kode_prodi: '55201', tanggal_lulus: '2025-08-20' }, 4, codes, today);
     expect(isRowError(r)).toBe(false);
   });
+
+  describe('password column', () => {
+    const base = { nim: '1', nama: 'B', kode_prodi: '55201', tanggal_lulus: '2025-08-20' };
+
+    it('is optional: empty means the default initial password', () => {
+      const r = validateRow({ ...base, password: '  ' }, 5, codes, today);
+      expect(!isRowError(r) && r.password).toBeNull();
+    });
+
+    it('keeps a valid custom password', () => {
+      const r = validateRow({ ...base, password: 'Alumni2025' }, 6, codes, today);
+      expect(!isRowError(r) && r.password).toBe('Alumni2025');
+    });
+
+    it.each(['pendek1', 'tanpaangka', '12345678'])('rejects weak password %s', (password) => {
+      const r = validateRow({ ...base, password }, 7, codes, today);
+      expect(isRowError(r) && r.messages.join()).toMatch(/Password minimal 8 karakter/);
+    });
+  });
 });

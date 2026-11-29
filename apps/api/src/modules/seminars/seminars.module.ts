@@ -8,6 +8,7 @@ import { Transform, Type } from 'class-transformer';
 import { Equals, IsBoolean, IsDate, IsEmail, IsEnum, IsInt, IsOptional, IsString, IsUrl, Matches, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import { AuthUser, CurrentUser, Public, ReqMeta, RequestMeta, Roles } from '../../common/decorators';
 import { CompanyId } from '../../common/decorators/company-id';
+import { TracerCompletedGuard } from '../../common/guards/tracer-completed.guard';
 import { CompanyApprovedGuard } from '../../common/guards/company-approved.guard';
 import { ParseBigIntPipe } from '../../common/ids';
 import { MAX_UPLOAD_BYTES, StorageService } from '../../infra/storage.service';
@@ -235,6 +236,7 @@ export class EmployerSeminarsController {
 /** Seminar terbuka untuk semua alumni; tidak dikunci kuesioner tracer seperti job portal. */
 @Controller('alumni/seminars')
 @Roles('alumni')
+@UseGuards(TracerCompletedGuard) // profil lengkap + kuesioner terkirim
 export class AlumniSeminarsController {
   constructor(private readonly seminars: SeminarsService) {}
 

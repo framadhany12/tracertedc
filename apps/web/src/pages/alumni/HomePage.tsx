@@ -16,7 +16,7 @@ export function HomePage() {
   const applications = useQuery({
     queryKey: ['applications'],
     queryFn: () => get<AlumniApplication[]>('/alumni/applications'),
-    enabled: !!user?.tracerCompleted,
+    enabled: !!user?.portalOpen,
   });
 
   if (tracer.isPending || profile.isPending) return <Loading what="beranda" />;
@@ -50,20 +50,25 @@ export function HomePage() {
                     : `Terakhir tersimpan ${formatDateTime(t.response.lastSavedAt)}. Lanjutkan dari bagian terakhir.`}
                 </p>
                 <p className="mt-2 text-body-sm">Batas pengisian {formatDate(t.period.endsAt)}.</p>
-                {!t.portalOpen && <p className="mt-1 text-body-sm">Lowongan dan lamaran terbuka setelah kuesioner ini terkirim.</p>}
+                {!t.portalOpen && <p className="mt-1 text-body-sm">Lowongan, undangan, lamaran, dan seminar terbuka setelah kuesioner ini terkirim dan profil Anda lengkap.</p>}
               </div>
               <ButtonLink to="/tracer" variant="secondary" className="shrink-0">
                 {t.response.status === 'belum_mengisi' ? 'Mulai mengisi' : 'Lanjutkan mengisi'}
               </ButtonLink>
             </div>
           </section>
+        ) : !p.profileComplete ? (
+          <Notice tone="warn" title="Satu langkah lagi: lengkapi profil" action={<ButtonLink to="/profil">Lengkapi profil</ButtonLink>}>
+            Tracer study sudah selesai. Lowongan, undangan perusahaan, lamaran, dan seminar terbuka setelah profil lengkap. Masih kurang:{' '}
+            {p.checklist.filter((c) => !c.done).map((c) => c.label).join(', ')}.
+          </Notice>
         ) : (
           <Notice tone="success" title="Tracer study sudah selesai" action={<ButtonLink to="/lowongan" variant="accent">Lihat lowongan</ButtonLink>}>
             Terima kasih. Lamar ke perusahaan mitra yang sudah diverifikasi kampus.
           </Notice>
         )}
 
-        {user?.tracerCompleted && applications.isSuccess && apps.length > 0 && (
+        {user?.portalOpen && applications.isSuccess && apps.length > 0 && (
           <section aria-labelledby="ringkasan-lamaran" className="mt-8">
             <h2 id="ringkasan-lamaran" className="sr-only">Ringkasan lamaran</h2>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -75,7 +80,7 @@ export function HomePage() {
           </section>
         )}
 
-        {user?.tracerCompleted && (
+        {user?.portalOpen && (
           <section className="mt-10">
             <div className="flex items-baseline justify-between gap-4">
               <h2 className="text-h5">Lamaran aktif</h2>
@@ -95,13 +100,24 @@ export function HomePage() {
           <div className="mt-4 flex items-center gap-4">
             <ProgressRing value={p.profileCompleteness} />
             <p className="text-body-sm text-charcoal">
-              {p.profileCompleteness < 100
-                ? 'Melamar butuh ringkasan diri dan minimal satu keahlian. Profil lengkap juga membuat Anda bisa ditemukan perusahaan bila Anda mengizinkan.'
-                : 'Profil lengkap. Perusahaan bisa menemukan Anda bila Anda mengizinkan di halaman profil.'}
+              {p.profileComplete
+                ? 'Profil lengkap. Perusahaan bisa menemukan Anda bila Anda mengizinkan di halaman profil.'
+                : 'Profil wajib lengkap untuk membuka lowongan, undangan, lamaran, dan seminar.'}
             </p>
           </div>
+          {!p.profileComplete && (
+            <ul className="mt-4 flex flex-col gap-1 text-body-sm" aria-label="Butir profil">
+              {p.checklist.map((c) => (
+                <li key={c.key} className={c.done ? 'text-steel line-through' : 'text-ink'}>
+                  <span aria-hidden>{c.done ? '✓ ' : '• '}</span>
+                  {c.label}
+                  <span className="sr-only">{c.done ? ' (sudah)' : ' (belum)'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <ButtonLink to="/profil" variant="secondary" className="mt-5 w-full">
-            {p.profileCompleteness < 100 ? 'Lengkapi profil' : 'Lihat profil'}
+            {p.profileComplete ? 'Lihat profil' : 'Lengkapi profil'}
           </ButtonLink>
         </Card>
         {t.period && (
@@ -109,6 +125,7 @@ export function HomePage() {
             <h2 className="text-body-md font-semibold text-ink">{t.period.name}</h2>
             <p className="mt-1 text-body-sm text-steel">Batas pengisian {formatDate(t.period.endsAt)}.</p>
             {t.response && <div className="mt-3"><TracerBadge status={t.response.status} /></div>}
+            {t.response && t.response.revisionCount > 1 && <p className="mt-2 text-caption text-steel">Sudah diperbarui {t.response.revisionCount - 1} kali. Riwayat ada di halaman Tracer study.</p>}
           </Card>
         )}
         <CampusContacts compact />

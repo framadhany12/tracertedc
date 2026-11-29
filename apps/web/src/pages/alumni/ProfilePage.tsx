@@ -2,15 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useState } from 'react';
 import { Button, Card, Checkbox, cx, ErrorState, Field, Input, Loading, Meta, Mono, Notice, PageHeader, Textarea } from '../../components/ui';
 import { get, post, put } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { formatDate } from '../../lib/format';
 import type { AlumniProfile, Skill } from '../../lib/types';
 import { DocumentsSection } from './DocumentsSection';
 
 export function ProfilePage() {
   const queryClient = useQueryClient();
+  const { reload } = useAuth();
   const profile = useQuery({ queryKey: ['profile'], queryFn: () => get<AlumniProfile>('/alumni/profile') });
   const skills = useQuery({ queryKey: ['skills'], queryFn: () => get<Skill[]>('/master/skills') });
-  const [form, setForm] = useState({ headline: '', summary: '', province: '', city: '', openToWork: false, talentVisible: false, skillIds: [] as string[] });
+  const [form, setForm] = useState({ headline: '', summary: '', province: '', city: '', email: '', phone: '', openToWork: false, talentVisible: false, skillIds: [] as string[] });
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -21,6 +23,8 @@ export function ProfilePage() {
       summary: p.summary ?? '',
       province: p.province ?? '',
       city: p.city ?? '',
+      email: p.email ?? '',
+      phone: p.phone ? `0${p.phone.replace(/^62/, '')}` : '',
       openToWork: p.openToWork,
       talentVisible: p.talentVisible,
       skillIds: p.skills.map((s) => s.skillId),
@@ -28,17 +32,25 @@ export function ProfilePage() {
   }, [profile.data]);
 
   const save = useMutation({
-    mutationFn: () => put<AlumniProfile>('/alumni/profile', form),
-    onSuccess: (data) => {
+    mutationFn: () => {
+      // Kontak yang sudah terverifikasi tidak dikirim (server menolak perubahannya).
+      const { email, phone, ...rest } = form;
+      const p = profile.data;
+      return put<AlumniProfile>('/alumni/profile', { ...rest, ...(p?.emailLocked ? {} : { email }), ...(p?.phoneLocked ? {} : { phone }) });
+    },
+    onSuccess: async (data) => {
       queryClient.setQueryData(['profile'], data);
       setSaved(true);
+      // Status akses (menu terkunci) ikut berubah begitu profil lengkap.
+      queryClient.invalidateQueries({ queryKey: ['alumni-access'] });
+      await reload();
     },
   });
 
   if (profile.isPending) return <Loading what="profil" />;
   if (profile.isError) return <ErrorState error={profile.error} retry={() => profile.refetch()} />;
   const p = profile.data;
-  const set = (k: 'headline' | 'summary' | 'province' | 'city') => (e: { target: { value: string } }) => {
+  const set = (k: 'headline' | 'summary' | 'province' | 'city' | 'email' | 'phone') => (e: { target: { value: string } }) => {
     setSaved(false);
     setForm((f) => ({ ...f, [k]: e.target.value }));
   };
@@ -58,6 +70,23 @@ export function ProfilePage() {
         Perusahaan melihat profil ini saat Anda melamar.
       </PageHeader>
 
+      {!p.profileComplete && (
+        <div className="mb-6">
+          <Notice tone="warn" title="Lengkapi profil untuk membuka lowongan, undangan, lamaran, dan seminar">
+            <ul className="mt-2 grid gap-1 sm:grid-cols-2" aria-label="Butir profil wajib">
+              {p.checklist.map((c) => (
+                <li key={c.key} className={c.done ? 'text-steel' : 'font-medium text-ink'}>
+                  <span aria-hidden>{c.done ? '✓ ' : '○ '}</span>
+                  {c.label}
+                  <span className="sr-only">{c.done ? ' (sudah)' : ' (belum)'}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2">CV diunggah di bagian Dokumen di bawah. Kuesioner tracer study juga wajib terkirim.</p>
+          </Notice>
+        </div>
+      )}
+
       <Card className="mb-6">
         <h2 className="text-h5">Data akademik</h2>
         <p className="mt-1 text-body-sm text-steel">Dari data kampus. Hubungi admin tracer bila ada yang salah.</p>
@@ -68,24 +97,31 @@ export function ProfilePage() {
               ['Program studi', `${p.studyProgram.level} ${p.studyProgram.name}`],
               ['Tanggal lulus', formatDate(p.graduationDate)],
               ['IPK', p.gpa ? Number(p.gpa).toFixed(2) : ''],
-              ['Email', p.email],
             ]}
           />
         </div>
       </Card>
 
       <form className="flex flex-col gap-5" onSubmit={onSubmit}>
-        <Field label="Judul singkat" hint="Satu kalimat tentang keahlian utama Anda.">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Email" required hint={p.emailLocked ? 'Sudah terverifikasi. Hubungi admin tracer untuk menggantinya.' : 'Dipakai untuk masuk, pemberitahuan, dan dihubungi perusahaan.'}>
+            {(f) => <Input {...f} type="email" autoComplete="email" value={form.email} onChange={set('email')} maxLength={150} disabled={p.emailLocked} />}
+          </Field>
+          <Field label="Nomor HP / WhatsApp" required hint={p.phoneLocked ? 'Sudah terverifikasi. Hubungi admin tracer untuk menggantinya.' : 'Format 08xx. Disembunyikan dari perusahaan sampai Anda melamar.'}>
+            {(f) => <Input {...f} type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={set('phone')} maxLength={20} disabled={p.phoneLocked} />}
+          </Field>
+        </div>
+        <Field label="Judul singkat" required hint="Satu kalimat tentang keahlian utama Anda.">
           {(f) => <Input {...f} value={form.headline} onChange={set('headline')} maxLength={200} placeholder="Contoh: Analis data dengan pengalaman SQL" />}
         </Field>
-        <Field label="Ringkasan" hint="Wajib diisi untuk melamar bila Anda belum mengunggah CV.">
+        <Field label="Ringkasan" required hint="Ceritakan singkat pengalaman dan minat karier Anda.">
           {(f) => <Textarea {...f} value={form.summary} onChange={set('summary')} rows={5} maxLength={5000} />}
         </Field>
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Provinsi domisili">
+          <Field label="Provinsi domisili" required>
             {(f) => <Input {...f} value={form.province} onChange={set('province')} />}
           </Field>
-          <Field label="Kota domisili">
+          <Field label="Kota domisili" required>
             {(f) => <Input {...f} value={form.city} onChange={set('city')} />}
           </Field>
         </div>
@@ -160,8 +196,8 @@ function SkillPicker({ skills, error, selected, onToggle, onAdded }: { skills?: 
 
   return (
     <fieldset>
-      <legend className="text-body-sm font-medium text-ink">Keahlian</legend>
-      <p className="mt-1 text-caption text-steel">Pilih minimal satu untuk bisa melamar. Tidak ada di daftar? Ketik lalu tambahkan.</p>
+      <legend className="text-body-sm font-medium text-ink">Keahlian <span className="text-error" aria-hidden>*</span></legend>
+      <p className="mt-1 text-caption text-steel">Pilih minimal satu (wajib). Tidak ada di daftar? Ketik lalu tambahkan.</p>
       {error ? (
         <p className="mt-2 text-body-sm text-error">Daftar keahlian tidak bisa dimuat.</p>
       ) : (

@@ -3,6 +3,7 @@ import { FormEvent, useRef, useState } from 'react';
 import { IconButton, RowActions } from '../../components/IconButton';
 import { Badge, Button, Card, Checkbox, ErrorState, Field, Input, Loading, Notice, Select } from '../../components/ui';
 import { del, get, openSigned, post, upload } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { formatDate } from '../../lib/format';
 
 interface Doc {
@@ -32,6 +33,7 @@ const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB
 
 export function DocumentsSection() {
   const queryClient = useQueryClient();
+  const { reload } = useAuth();
   const docs = useQuery({ queryKey: ['documents'], queryFn: () => get<Doc[]>('/alumni/documents') });
   const fileRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({ type: 'cv', title: '', isPrimary: false });
@@ -39,6 +41,9 @@ export function DocumentsSection() {
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['documents'] });
     queryClient.invalidateQueries({ queryKey: ['profile'] });
+    // CV termasuk syarat profil lengkap: status menu terkunci ikut diperbarui.
+    queryClient.invalidateQueries({ queryKey: ['alumni-access'] });
+    void reload();
   };
 
   const add = useMutation({

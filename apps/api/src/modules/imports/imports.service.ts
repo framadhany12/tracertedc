@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable, OnModuleInit } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import * as argon2 from 'argon2';
 import ExcelJS from 'exceljs';
 import { Readable } from 'stream';
 import { AppException, notFound } from '../../common/app-exception';
@@ -10,11 +11,25 @@ import { RealtimeService } from '../../infra/realtime';
 import { StorageService } from '../../infra/storage.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { CleanRow, IMPORT_COLUMNS, isRowError, RawRow, RowError, validateRow } from './import-rows';
+import { CleanRow, DEFAULT_ALUMNI_PASSWORD, IMPORT_COLUMNS, isRowError, OPTIONAL_COLUMNS, RawRow, RowError, validateRow } from './import-rows';
+import { ActiveAccountGuard } from '../../common/guards/active-account.guard';
 
+/**
+ * Baris pratinjau yang disimpan di DB. Sandi khusus dari file TIDAK disimpan sebagai teks:
+ * di-hash saat validasi (passwordHash) dan tidak pernah dikirim ke UI.
+ */
+type PreviewRow = Omit<CleanRow, 'password'> & { action: 'new' | 'update'; passwordHash: string | null };
 interface Preview {
-  rows: (CleanRow & { action: 'new' | 'update' })[];
+  rows: PreviewRow[];
   errors: RowError[];
+}
+
+/** Ringkasan akun yang dibuat/diaktifkan saat impor, disimpan di previewPayload.accounts. */
+interface AccountSummary {
+  created: number;
+  activated: number;
+  kept: number;
+  customPassword: number;
 }
 
 const XLSX_MIME = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/octet-stream'];
@@ -41,7 +56,7 @@ export class ImportsService implements OnModuleInit {
   async template() {
     const wb = new ExcelJS.Workbook();
     const sheet = wb.addWorksheet('alumni');
-    sheet.addRow([...IMPORT_COLUMNS]);
+    sheet.addRow([...IMPORT_COLUMNS, ...OPTIONAL_COLUMNS]);
     sheet.getRow(1).font = { bold: true };
     sheet.columns.forEach((c) => (c.width = 18));
     const notes = wb.addWorksheet('petunjuk');
@@ -56,6 +71,12 @@ export class ImportsService implements OnModuleInit {
       ['tanggal_lulus', 'Wajib. YYYY-MM-DD atau DD/MM/YYYY, tidak di masa depan.'],
       ['ipk', 'Opsional, 0–4. Koma atau titik.'],
       ['jenis_kelamin', 'Opsional, L atau P.'],
+      [
+        'password',
+        `Opsional. Sandi awal akun alumni (min. 8 karakter, huruf & angka). Kosongkan untuk sandi bawaan "${DEFAULT_ALUMNI_PASSWORD}". Alumni wajib mengganti sandi saat login pertama. Akun yang sudah aktif tidak diubah sandinya.`,
+      ],
+      ['', ''],
+      ['Login alumni', 'Username = NIM (atau email). Akun langsung aktif setelah impor dikonfirmasi.'],
     ].forEach((r) => notes.addRow(r));
     notes.getColumn(1).width = 16;
     notes.getColumn(2).width = 90;
@@ -138,7 +159,8 @@ export class ImportsService implements OnModuleInit {
       }
       seen.add(key);
       const exists = await this.prisma.alumni.findFirst({ where: { nim: result.nim, studyProgramId: codes.get(result.pddiktiCode)! }, select: { id: true } });
-      preview.rows.push({ ...result, action: exists ? 'update' : 'new' });
+      const { password, ...clean } = result;
+      preview.rows.push({ ...clean, action: exists ? 'update' : 'new', passwordHash: password ? await argon2.hash(password) : null });
     }
 
     await this.prisma.importBatch.update({
@@ -172,8 +194,15 @@ export class ImportsService implements OnModuleInit {
 
   async detail(admin: AuthUser, id: bigint) {
     const { previewPayload, ...batch } = await this.ownBatch(admin, id);
-    const p = (previewPayload ?? { rows: [], errors: [] }) as unknown as Preview;
-    return { ...batch, sample: p.rows.slice(0, 20), errors: p.errors.slice(0, 100) };
+    const p = (previewPayload ?? { rows: [], errors: [] }) as unknown as Preview & { accounts?: AccountSummary };
+    return {
+      ...batch,
+      sample: p.rows.slice(0, 20).map(({ passwordHash, ...r }) => ({ ...r, customPassword: !!passwordHash })),
+      customPasswordRows: p.rows.filter((r) => r.passwordHash).length,
+      defaultPassword: DEFAULT_ALUMNI_PASSWORD,
+      accounts: p.accounts ?? null,
+      errors: p.errors.slice(0, 100),
+    };
   }
 
   async confirm(admin: AuthUser, id: bigint, meta: RequestMeta) {
@@ -195,11 +224,20 @@ export class ImportsService implements OnModuleInit {
     return { status: 'cancelled' };
   }
 
-  /** Upsert per 500 baris dalam transaksi. Password & akun tidak disentuh. */
+  /**
+   * Upsert per 500 baris dalam transaksi, sekaligus menyiapkan akun login alumni:
+   * - alumni tanpa akun / akun belum aktif: akun aktif dengan sandi awal (kolom password atau sandi bawaan),
+   *   username = NIM, wajib ganti sandi saat login pertama;
+   * - akun yang sudah aktif: sandinya tidak diubah.
+   */
   async commit(batchId: bigint, userId: bigint) {
     const batch = await this.prisma.importBatch.findUniqueOrThrow({ where: { id: batchId } });
     if (batch.status !== 'importing') return;
     const preview = batch.previewPayload as unknown as Preview;
+    // Satu hash untuk sandi bawaan (argon2 lambat; tidak di-hash ulang per baris).
+    const defaultHash = await argon2.hash(DEFAULT_ALUMNI_PASSWORD);
+    const accounts: AccountSummary = { created: 0, activated: 0, kept: 0, customPassword: 0 };
+    const touchedUsers: bigint[] = [];
     const programs = new Map((await this.prisma.studyProgram.findMany({ select: { id: true, pddiktiCode: true } })).map((p) => [p.pddiktiCode, p.id]));
     const activePeriods = await this.prisma.tracerPeriod.findMany({ where: { status: 'active' }, include: { studyPrograms: true } });
 
@@ -224,16 +262,35 @@ export class ImportsService implements OnModuleInit {
             const email = contactVerified ? existing.email : r.email ?? existing.email;
             const phone = contactVerified ? existing.phone : r.phone ?? existing.phone;
             await tx.alumni.update({ where: { id: existing.id }, data: { ...academic, email, phone, contactMissing: !email && !phone, deletedAt: null } });
-            if (existing.deletedAt && existing.user?.deletedAt) {
-              // Alumni yang pernah dihapus admin: akunnya dipulihkan sebagai akun baru yang perlu diaktivasi ulang.
-              await tx.user.update({ where: { id: existing.user.id }, data: { deletedAt: null, status: 'pending_activation', password: null, mustChangePassword: false } });
-            }
             alumniId = existing.id;
+            const u = existing.user;
+            // Akun pernah dihapus admin atau belum aktif: diaktifkan lagi dengan sandi awal dari impor ini.
+            if (u && (u.deletedAt || u.status === 'pending_activation')) {
+              const now = new Date();
+              await tx.accountActivation.updateMany({ where: { userId: u.id, usedAt: null, revokedAt: null }, data: { revokedAt: now } });
+              await tx.refreshToken.updateMany({ where: { userId: u.id, revokedAt: null }, data: { revokedAt: now } });
+              await tx.user.update({
+                where: { id: u.id },
+                data: { deletedAt: null, status: 'active', password: r.passwordHash ?? defaultHash, mustChangePassword: true, failedLoginCount: 0, lockedUntil: null },
+              });
+              touchedUsers.push(u.id);
+              accounts.activated++;
+              if (r.passwordHash) accounts.customPassword++;
+            } else if (u) {
+              accounts.kept++;
+            } else {
+              await this.createAccount(tx, { id: existing.id, name: r.name, nim: r.nim, pddiktiCode: r.pddiktiCode, email, phone }, r.passwordHash ?? defaultHash);
+              accounts.created++;
+              if (r.passwordHash) accounts.customPassword++;
+            }
           } else {
             const created = await tx.alumni.create({
               data: { ...academic, nim: r.nim, studyProgramId, email: r.email, phone: r.phone, contactMissing: !r.email && !r.phone },
             });
             alumniId = created.id;
+            await this.createAccount(tx, { id: created.id, name: r.name, nim: r.nim, pddiktiCode: r.pddiktiCode, email: r.email, phone: r.phone }, r.passwordHash ?? defaultHash);
+            accounts.created++;
+            if (r.passwordHash) accounts.customPassword++;
           }
           // C1: alumni yang masuk setelah periode aktif dan termasuk target ikut dibuatkan respons.
           const year = graduationDate.getUTCFullYear();
@@ -248,11 +305,41 @@ export class ImportsService implements OnModuleInit {
             }
           }
         }
-      });
+      }, { timeout: 120_000 });
       this.realtime.toUser(userId, 'import:progress', { batchId: batchId.toString(), status: 'importing', done: Math.min(i + CHUNK, preview.rows.length), total: preview.rows.length });
     }
-    await this.prisma.importBatch.update({ where: { id: batchId }, data: { status: 'completed', completedAt: new Date() } });
+    touchedUsers.forEach((id) => ActiveAccountGuard.invalidate(id));
+    // Hash sandi tidak perlu disimpan lagi setelah dipakai; ringkasan akun disimpan untuk ditampilkan.
+    const stored: Preview & { accounts: AccountSummary } = { rows: preview.rows.map((r) => ({ ...r, passwordHash: r.passwordHash ? 'used' : null })), errors: preview.errors, accounts };
+    await this.prisma.importBatch.update({
+      where: { id: batchId },
+      data: { status: 'completed', completedAt: new Date(), previewPayload: stored as unknown as Prisma.InputJsonValue },
+    });
+    await this.audit.log({ userId, action: 'alumni.import.accounts', subjectType: 'import_batch', subjectId: batchId, newValues: { ...accounts } });
     this.realtime.toUser(userId, 'import:progress', { batchId: batchId.toString(), status: 'completed' });
+  }
+
+  /** Akun alumni aktif dengan sandi awal. Username = NIM; bila NIM sudah dipakai akun lain (prodi berbeda) = NIM.kodeprodi. */
+  private async createAccount(
+    tx: Prisma.TransactionClient,
+    a: { id: bigint; name: string; nim: string; pddiktiCode: string; email: string | null; phone: string | null },
+    passwordHash: string,
+  ) {
+    const usernameTaken = await tx.user.findUnique({ where: { username: a.nim }, select: { id: true } });
+    const emailTaken = a.email ? await tx.user.findUnique({ where: { email: a.email }, select: { id: true } }) : null;
+    const user = await tx.user.create({
+      data: {
+        name: a.name,
+        username: usernameTaken ? `${a.nim}.${a.pddiktiCode}` : a.nim,
+        email: emailTaken ? null : a.email,
+        phone: a.phone,
+        role: 'alumni',
+        status: 'active',
+        password: passwordHash,
+        mustChangePassword: true,
+      },
+    });
+    await tx.alumni.update({ where: { id: a.id }, data: { userId: user.id } });
   }
 
   async errorReport(admin: AuthUser, id: bigint) {

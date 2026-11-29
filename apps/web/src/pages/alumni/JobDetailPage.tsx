@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ApplicationBadge, PortalLocked } from '../../components/status';
+import { ApplicationBadge, isPortalLocked, PortalLocked } from '../../components/status';
 import { Badge, Button, ButtonLink, Card, ErrorState, Field, Loading, Meta, Notice, PageHeader, Textarea } from '../../components/ui';
 import { ApiError, get, post } from '../../lib/api';
 import { formatDate, salaryLabel } from '../../lib/format';
@@ -26,7 +26,7 @@ export function JobDetailPage() {
   });
 
   if (job.isPending) return <Loading what="lowongan" />;
-  if (job.error instanceof ApiError && job.error.code === 'TRACER_NOT_COMPLETED') return <PortalLocked />;
+  if (isPortalLocked(job.error)) return <PortalLocked />;
   if (job.isError) return <ErrorState error={job.error} retry={() => job.refetch()} />;
 
   const j = job.data;

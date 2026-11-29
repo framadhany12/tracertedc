@@ -27,6 +27,7 @@ export function matchPages(pages: { to: string; label: string }[], raw: string):
 interface SearchUser {
   role: 'alumni' | 'employer' | 'admin_tracer' | 'super_admin';
   tracerCompleted?: boolean | null;
+  portalOpen?: boolean | null;
   companyStatus?: string | null;
   adminScope?: string | null;
   twoFactorSetupRequired?: boolean | null;
@@ -36,7 +37,7 @@ interface SearchUser {
 /** Sumber data yang boleh dicari akun ini. Harus mengikuti aturan menu dan guard server, bukan lebih longgar. */
 export function sourcesFor(u: SearchUser): SearchSource[] {
   if (u.twoFactorSetupRequired || u.mustChangePassword) return [];
-  if (u.role === 'alumni') return u.tracerCompleted ? ['jobs'] : [];
+  if (u.role === 'alumni') return u.portalOpen ? ['jobs'] : [];
   if (u.role === 'employer') return u.companyStatus === 'approved' ? ['employerJobs'] : [];
   return u.adminScope === 'universitas' ? ['alumni', 'companies'] : ['alumni'];
 }

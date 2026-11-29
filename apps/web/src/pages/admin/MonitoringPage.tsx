@@ -3,12 +3,13 @@ import type { TracerStatus } from '@tracer/shared';
 import { useEffect, useState } from 'react';
 import { IconButton } from '../../components/IconButton';
 import { TracerBadge } from '../../components/status';
+import { RevisionHistory } from '../../components/tracer/RevisionHistory';
 import { Button, EmptyState, ErrorState, Field, Loading, Mono, Notice, PageHeader, Select, Textarea } from '../../components/ui';
 import { get, post } from '../../lib/api';
 import { formatDate, formatDateTime, percent } from '../../lib/format';
 import { tracerStatusLabel } from '../../lib/labels';
 import { useWatchPeriod } from '../../lib/realtime';
-import type { MonitoringRow, ResponseRow, TracerPeriod } from '../../lib/types';
+import type { MonitoringRow, ResponseRow, TracerPeriod, TracerRevision } from '../../lib/types';
 import { ReminderPanel, SummaryPanel } from './MonitoringExtras';
 
 // Di bawah ambang ini capaian IKU per prodi ditandai belum representatif (keputusan tampilan, bukan regulasi).
@@ -198,6 +199,12 @@ function ResponseItem({ row }: { row: ResponseRow }) {
   const queryClient = useQueryClient();
   const [reopening, setReopening] = useState(false);
   const [reason, setReason] = useState('');
+  const [showHistory, setShowHistory] = useState(false);
+  const history = useQuery({
+    queryKey: ['admin-tracer-revisions', row.id],
+    queryFn: () => get<{ revisions: TracerRevision[] }>(`/admin/tracer-responses/${row.id}/revisions`),
+    enabled: showHistory,
+  });
   const reopen = useMutation({
     mutationFn: () => post(`/admin/tracer-responses/${row.id}/reopen`, { reason }),
     onSuccess: () => {
@@ -223,11 +230,19 @@ function ResponseItem({ row }: { row: ResponseRow }) {
         </div>
         <div className="flex items-center gap-2">
           <TracerBadge status={row.status} />
+          {row.submittedAt && (
+            <IconButton icon="timeline" label={showHistory ? 'Tutup riwayat pengisian' : 'Lihat riwayat pengisian'} tone={showHistory ? 'primary' : 'neutral'} onClick={() => setShowHistory((v) => !v)} />
+          )}
           {row.status === 'selesai' && !reopening && (
             <IconButton icon="rotate" label="Buka ulang kuesioner" onClick={() => setReopening(true)} />
           )}
         </div>
       </div>
+      {showHistory && (
+        <div className="mt-4">
+          {history.isPending ? <Loading what="riwayat pengisian" /> : history.isError ? <ErrorState error={history.error} retry={() => history.refetch()} /> : <RevisionHistory revisions={history.data.revisions} defaultOpen />}
+        </div>
+      )}
       {reopening && (
         <form
           className="mt-4 flex flex-col gap-3"

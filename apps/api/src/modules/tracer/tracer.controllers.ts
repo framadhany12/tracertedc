@@ -51,6 +51,34 @@ export class AlumniTracerController {
   submit(@CurrentUser() user: AuthUser, @Param('responseId', ParseBigIntPipe) id: bigint) {
     return this.tracer.submit(user.id, id);
   }
+
+  /** Mulai memperbarui jawaban yang sudah terkirim (menambah riwayat, bukan menimpa). */
+  @Post(':responseId/revision')
+  startRevision(@CurrentUser() user: AuthUser, @Param('responseId', ParseBigIntPipe) id: bigint) {
+    return this.tracer.startRevision(user.id, id);
+  }
+
+  @Post(':responseId/revision/cancel')
+  cancelRevision(@CurrentUser() user: AuthUser, @Param('responseId', ParseBigIntPipe) id: bigint) {
+    return this.tracer.cancelRevision(user.id, id);
+  }
+
+  @Get(':responseId/revisions')
+  revisions(@CurrentUser() user: AuthUser, @Param('responseId', ParseBigIntPipe) id: bigint) {
+    return this.tracer.ownRevisions(user.id, id);
+  }
+}
+
+/** Status akses portal alumni: profil lengkap + kuesioner terkirim. */
+@Controller('alumni/access')
+@Roles('alumni')
+export class AlumniAccessController {
+  constructor(private readonly tracer: TracerService) {}
+
+  @Get()
+  access(@CurrentUser() user: AuthUser) {
+    return this.tracer.accessGate(user.id);
+  }
 }
 
 @Controller('admin')
@@ -104,5 +132,11 @@ export class AdminTracerController {
     @ReqMeta() meta: RequestMeta,
   ) {
     return this.tracer.reopen(user, id, dto.reason, meta);
+  }
+
+  /** Riwayat pengisian satu alumni (semua revisi yang pernah dikirim). */
+  @Get('tracer-responses/:id/revisions')
+  revisions(@CurrentUser() user: AuthUser, @Param('id', ParseBigIntPipe) id: bigint) {
+    return this.tracer.adminRevisions(user, id);
   }
 }

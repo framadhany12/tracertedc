@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { SeminarCard } from '../../components/seminar/SeminarCard';
+import { isPortalLocked, PortalLocked } from '../../components/status';
 import { Button, EmptyState, ErrorState, Loading, Modal, Notice, PageHeader } from '../../components/ui';
 import { get, post } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
@@ -12,6 +13,7 @@ export function AlumniSeminarsPage() {
   const [confirming, setConfirming] = useState<AlumniSeminar | null>(null);
 
   if (query.isPending) return <Loading what="seminar" />;
+  if (isPortalLocked(query.error)) return <PortalLocked />;
   if (query.isError) return <ErrorState error={query.error} retry={() => query.refetch()} />;
 
   const { email, seminars } = query.data;
