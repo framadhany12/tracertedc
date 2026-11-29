@@ -317,7 +317,7 @@ export interface TracerPeriod {
   graduationYearFrom: number;
   graduationYearTo: number;
   isMandatory: boolean;
-  questionnaire: { title: string; version: number };
+  questionnaire: { id: Id; title: string; version: number };
 }
 
 export interface MonitoringRow {

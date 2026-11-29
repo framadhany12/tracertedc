@@ -296,36 +296,86 @@ export class QuestionnairesService {
     return period;
   }
 
-  /** Draf bebas diubah. Periode aktif/tutup hanya boleh diganti nama dan diperpanjang. */
+  /**
+   * Draf bebas diubah. Periode aktif/ditutup: nama, jadwal pengisian (mulai & selesai, boleh dipersingkat),
+   * dan pengingat bisa diubah; kuesioner, angkatan, jurusan target, dan status wajib terkunci karena
+   * daftar responden sudah dibuat dari isian itu.
+   */
   async updatePeriod(user: AuthUser, id: bigint, input: Partial<PeriodInput>, meta: RequestMeta) {
     await this.assertEditor(user);
     const period = await this.prisma.tracerPeriod.findUnique({ where: { id } });
     if (!period) throw notFound('Periode tracer');
     this.validatePeriod({ startsAt: input.startsAt ?? period.startsAt, endsAt: input.endsAt ?? period.endsAt, graduationYearFrom: input.graduationYearFrom ?? period.graduationYearFrom, graduationYearTo: input.graduationYearTo ?? period.graduationYearTo });
     if (period.status !== 'draft') {
-      const disallowed = Object.keys(input).filter((k) => !['name', 'endsAt'].includes(k) && input[k as keyof PeriodInput] !== undefined);
+      const editable = ['name', 'startsAt', 'endsAt', 'autoReminderDays', 'graduationYearFrom', 'graduationYearTo'];
+      const disallowed = Object.keys(input).filter((k) => !editable.includes(k) && input[k as keyof PeriodInput] !== undefined);
       if (disallowed.length) {
-        throw new AppException('VALIDATION_FAILED', 'Periode yang sudah aktif hanya bisa diganti nama dan diperpanjang.', HttpStatus.UNPROCESSABLE_ENTITY);
-      }
-      if (input.endsAt && input.endsAt < period.endsAt) {
-        throw new AppException('VALIDATION_FAILED', 'Periode aktif hanya bisa diperpanjang, tidak dipersingkat.', HttpStatus.UNPROCESSABLE_ENTITY);
+        throw new AppException(
+          'VALIDATION_FAILED',
+          'Periode yang sudah diaktifkan hanya bisa diubah nama, angkatan lulusan, jadwal pengisian, dan pengingatnya. Kuesioner, jurusan target, dan status wajib terkunci.',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
       }
     }
+    const yearFrom = input.graduationYearFrom ?? period.graduationYearFrom;
+    const yearTo = input.graduationYearTo ?? period.graduationYearTo;
+    const yearsChanged = yearFrom !== period.graduationYearFrom || yearTo !== period.graduationYearTo;
+    const syncTargets = period.status !== 'draft' && yearsChanged;
+    const targetSync = { added: 0, removed: 0, kept: 0 };
     const { studyProgramIds, autoReminderDays, ...fields } = input;
-    // Perpanjangan periode yang sudah ditutup membukanya kembali (C2 jalur gagal).
-    const reopen = period.status === 'closed' && input.endsAt && input.endsAt > new Date();
+    // Status mengikuti jadwal baru: selesai di masa depan membuka kembali periode yang ditutup (C2 jalur gagal),
+    // selesai yang sudah lewat menutup periode aktif.
+    const now = new Date();
+    const endsAt = input.endsAt ?? period.endsAt;
+    const reopen = period.status === 'closed' && !!input.endsAt && endsAt > now;
+    const autoClose = period.status === 'active' && endsAt <= now;
     await this.prisma.$transaction(async (tx) => {
       await tx.tracerPeriod.update({
         where: { id },
-        data: { ...fields, ...(autoReminderDays ? { autoReminderDays } : {}), ...(reopen ? { status: 'active' } : {}) },
+        data: {
+          ...fields,
+          ...(autoReminderDays !== undefined ? { autoReminderDays } : {}),
+          ...(reopen ? { status: 'active' } : autoClose ? { status: 'closed' } : {}),
+        },
       });
       if (studyProgramIds && period.status === 'draft') {
         await tx.tracerPeriodStudyProgram.deleteMany({ where: { tracerPeriodId: id } });
         await tx.tracerPeriodStudyProgram.createMany({ data: studyProgramIds.map((studyProgramId) => ({ tracerPeriodId: id, studyProgramId })) });
       }
+      if (syncTargets) {
+        // Angkatan berubah pada periode yang sudah berjalan: daftar responden disesuaikan.
+        const programIds = (await tx.tracerPeriodStudyProgram.findMany({ where: { tracerPeriodId: id }, select: { studyProgramId: true } })).map((p) => p.studyProgramId);
+        const programFilter = programIds.length ? { studyProgramId: { in: programIds } } : {};
+        const targets = await tx.alumni.findMany({
+          where: { deletedAt: null, graduationYear: { gte: yearFrom, lte: yearTo }, ...programFilter },
+          select: { id: true },
+        });
+        targetSync.added = (await tx.tracerResponse.createMany({ data: targets.map((t) => ({ tracerPeriodId: id, alumniId: t.id })), skipDuplicates: true })).count;
+        // Di luar rentang baru: respons yang belum disentuh dibuang; yang sudah diisi tetap disimpan agar jawaban tidak hilang.
+        const outside = { tracerPeriodId: id, alumni: { OR: [{ graduationYear: { lt: yearFrom } }, { graduationYear: { gt: yearTo } }] } };
+        targetSync.removed = (await tx.tracerResponse.deleteMany({ where: { ...outside, status: 'belum_mengisi', startedAt: null, answers: { none: {} } } })).count;
+        targetSync.kept = await tx.tracerResponse.count({ where: outside });
+      }
     });
-    await this.audit.log({ userId: user.id, action: 'tracer_period.update', subjectType: 'tracer_period', subjectId: id, oldValues: { endsAt: period.endsAt.toISOString(), status: period.status }, newValues: { ...(input.endsAt ? { endsAt: input.endsAt.toISOString() } : {}), reopened: !!reopen }, meta });
-    return this.prisma.tracerPeriod.findUniqueOrThrow({ where: { id }, include: { studyPrograms: true } });
+    await this.audit.log({
+      userId: user.id,
+      action: 'tracer_period.update',
+      subjectType: 'tracer_period',
+      subjectId: id,
+      oldValues: { name: period.name, startsAt: period.startsAt.toISOString(), endsAt: period.endsAt.toISOString(), status: period.status, graduationYears: `${period.graduationYearFrom}-${period.graduationYearTo}` },
+      newValues: {
+        ...(input.name ? { name: input.name } : {}),
+        ...(input.startsAt ? { startsAt: input.startsAt.toISOString() } : {}),
+        ...(input.endsAt ? { endsAt: input.endsAt.toISOString() } : {}),
+        ...(yearsChanged ? { graduationYears: `${yearFrom}-${yearTo}` } : {}),
+        ...(syncTargets ? { respondents: targetSync } : {}),
+        reopened: reopen,
+        closed: autoClose,
+      },
+      meta,
+    });
+    const updated = await this.prisma.tracerPeriod.findUniqueOrThrow({ where: { id }, include: { studyPrograms: true } });
+    return { ...updated, respondents: syncTargets ? targetSync : null };
   }
 
   async deletePeriod(user: AuthUser, id: bigint) {
