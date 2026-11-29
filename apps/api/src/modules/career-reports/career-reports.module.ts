@@ -12,7 +12,7 @@ import { StorageService } from '../../infra/storage.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
-import { buildAlumniPdf, buildTablePdf, PdfAchievement, PdfAlumni, PdfMeta } from './career-pdf';
+import { buildAlumniPdf, buildTablePdf, PdfAchievement, PdfAlumni, PdfCareer, PdfMeta } from './career-pdf';
 
 /**
  * Laman admin jurusan/prodi: data karier alumni (+ ekspor PDF), lowongan yang relevan dengan prodinya,
@@ -77,18 +77,33 @@ class PdfQuery extends AlumniCareerQuery {
   ids?: bigint[];
 }
 
+const careerSelect = {
+  activityType: true,
+  employmentType: true,
+  organizationName: true,
+  position: true,
+  organizationLevel: true,
+  fieldRelevance: true,
+  province: true,
+  startDate: true,
+  endDate: true,
+  isCurrent: true,
+} satisfies Prisma.CareerEntrySelect;
+
 const profileInclude = {
   studyProgram: { select: { name: true, level: true, department: { select: { name: true } } } },
   ikuSnapshot: { select: { currentActivity: true, waitingMonths: true } },
-  careerEntries: {
-    where: { isCurrent: true, deletedAt: null },
-    take: 1,
-    select: { activityType: true, organizationName: true, position: true, startDate: true },
-  },
+  careerEntries: { where: { isCurrent: true, deletedAt: null }, take: 1, select: careerSelect },
   documents: { where: { type: 'cv' }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'desc' }], take: 1, select: { id: true } },
   certifications: { orderBy: [{ category: 'asc' }, { issuedAt: 'desc' }] },
   skills: { include: { skill: { select: { name: true } } } },
   tracerResponses: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true } },
+} satisfies Prisma.AlumniInclude;
+
+/** Ekspor PDF memuat seluruh riwayat karier (terbaru dulu), bukan hanya pekerjaan saat ini. */
+const pdfInclude = {
+  ...profileInclude,
+  careerEntries: { where: { deletedAt: null }, orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }], select: careerSelect },
 } satisfies Prisma.AlumniInclude;
 
 type ProfileRow = Prisma.AlumniGetPayload<{ include: typeof profileInclude }>;
@@ -121,12 +136,12 @@ export class CareerReportsService {
     };
   }
 
-  private activityOf(a: { ikuSnapshot: { currentActivity: IkuActivity } | null; careerEntries: { activityType: string }[] }): IkuActivity {
-    return a.ikuSnapshot?.currentActivity ?? (a.careerEntries[0]?.activityType as IkuActivity | undefined) ?? 'belum_diketahui';
+  private activityOf(a: { ikuSnapshot: { currentActivity: IkuActivity } | null; careerEntries: { activityType: string; isCurrent: boolean }[] }): IkuActivity {
+    return a.ikuSnapshot?.currentActivity ?? (a.careerEntries.find((c) => c.isCurrent)?.activityType as IkuActivity | undefined) ?? 'belum_diketahui';
   }
 
   private currentJob(a: ProfileRow) {
-    const c = a.careerEntries[0];
+    const c = a.careerEntries.find((e) => e.isCurrent);
     if (!c) return null;
     return [c.position, c.organizationName].filter(Boolean).join(' · ') || null;
   }
@@ -231,6 +246,20 @@ export class CareerReportsService {
       skills: a.skills.map((s) => s.skill.name),
       // Tautan ke aplikasi, bukan ke berkas langsung: berkas CV privat dan URL bertanda tangan cepat kedaluwarsa.
       cvUrl: a.documents.length ? `${web}/admin/karier-alumni/${a.id}/cv` : null,
+      careers: a.careerEntries.map(
+        (c): PdfCareer => ({
+          activityType: c.activityType,
+          employmentType: c.employmentType,
+          organizationName: c.organizationName,
+          position: c.position,
+          organizationLevel: c.organizationLevel,
+          fieldRelevance: c.fieldRelevance,
+          province: c.province,
+          startDate: c.startDate,
+          endDate: c.endDate,
+          isCurrent: c.isCurrent,
+        }),
+      ),
       achievements: a.certifications.map(
         (c): PdfAchievement => ({ category: c.category, name: c.name, issuer: c.issuer, role: c.role, issuedAt: c.issuedAt, expiresAt: c.expiresAt, credentialUrl: c.credentialUrl }),
       ),
@@ -252,7 +281,7 @@ export class CareerReportsService {
     const where = await this.alumniWhere(user, f);
     const rows = await this.prisma.alumni.findMany({
       where: { ...where, ...(f.ids?.length ? { id: { in: f.ids } } : {}) },
-      include: profileInclude,
+      include: pdfInclude,
       orderBy: [{ graduationYear: 'desc' }, { name: 'asc' }],
       take: PDF_LIMIT,
     });

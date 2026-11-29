@@ -61,7 +61,8 @@ export function AlumniPage() {
   }, [urlQuery]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [channels, setChannels] = useState<('email' | 'whatsapp')[]>(['email', 'whatsapp']);
-  const programs = useQuery({ queryKey: ['study-programs'], queryFn: () => get<StudyProgramRef[]>('/master/study-programs') });
+  // Prodi sesuai cakupan admin (admin jurusan hanya melihat prodi di jurusannya; super admin semua).
+  const programs = useQuery({ queryKey: ['career-programs'], queryFn: () => get<StudyProgramRef[]>('/admin/career/programs') });
   const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== '' && v !== false).map(([k, v]) => [k, String(v)]));
   const list = useQuery({ queryKey: ['admin-alumni', params.toString()], queryFn: () => get<{ items: AlumniRow[]; total: number; page: number; pageSize: number }>(`/admin/alumni?${params}`), placeholderData: keepPreviousData });
   const failed = useQuery({ queryKey: ['failed-deliveries'], queryFn: () => get<FailedDelivery[]>('/admin/deliveries/failed') });

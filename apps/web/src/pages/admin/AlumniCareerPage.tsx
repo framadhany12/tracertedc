@@ -129,7 +129,7 @@ export function AlumniCareerPage() {
           </div>
         }
       >
-        Status kegiatan dan pekerjaan sesuai isian alumni, beserta sertifikasi, pelatihan, seminar, dan organisasi. {scopeText} PDF memuat data diri, tautan CV, dan tautan bukti setiap sertifikat.
+        Status kegiatan dan pekerjaan sesuai isian alumni, beserta sertifikasi, pelatihan, seminar, dan organisasi. {scopeText} PDF memuat data diri, riwayat karier, tautan CV, dan tautan bukti setiap sertifikat.
       </PageHeader>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">

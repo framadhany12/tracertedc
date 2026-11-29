@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { SeminarCard } from '../../components/seminar/SeminarCard';
+import { OpportunityStats } from '../../components/stats/OpportunityStats';
 import { CountStat, percentText, ProgressBar } from '../../components/stats/StatParts';
 import { ButtonLink, cx } from '../../components/ui';
 import { get } from '../../lib/api';
@@ -226,8 +227,8 @@ function StatsStrip() {
             <dl className="grid grid-cols-2 gap-x-6 gap-y-8 rounded-xl border border-hairline bg-panel p-6">
               <CountStat value={d.alumni} label="Alumni terdata" />
               <CountStat value={d.respondents} label="Sudah mengisi" tone="brand" hint={d.responseRate === null ? undefined : `${percentText(d.respondents, d.alumni)} dari alumni`} />
-              <CountStat value={d.workingRate} suffix="%" label="Bekerja atau wiraswasta" />
               <CountStat value={d.partnerCompanies} label="Perusahaan mitra" />
+              <CountStat value={d.studyPrograms} label="Program studi" />
             </dl>
             <div className="rounded-xl border border-hairline bg-panel p-6">
               <h3 className="text-body-md font-semibold text-ink">Selesai mengisi per program studi</h3>
@@ -244,6 +245,7 @@ function StatsStrip() {
             </div>
           </div>
         )}
+        {d && <OpportunityStats className="mt-8" />}
       </div>
     </section>
   );

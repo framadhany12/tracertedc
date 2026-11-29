@@ -374,6 +374,8 @@ type Count = { key: string; count: number };
 
 export interface StatsDashboard {
   scope: 'semua' | 'terbatas';
+  /** Prodi yang sedang difilter (hanya admin seluruh kampus). */
+  program: { id: string; level: string; name: string } | null;
   year: number | null;
   years: number[];
   totals: { alumni: number; respondents: number; responseRate: number | null; studyPrograms: number };
@@ -384,7 +386,6 @@ export interface StatsDashboard {
     salaryAboveThresholdRate: number | null;
     activity: Count[];
     waiting: Count[];
-    relevance: Count[];
     salary: { label: string; count: number }[];
   };
   companies: {
@@ -408,6 +409,21 @@ export interface StatsDashboard {
     avgWaitingMonths: number | null;
   }[];
   progress: StatsProgress;
+  questionnaire: StatsQuestionnaire;
+}
+
+type LabeledCount = { key: string; label: string; count: number };
+
+/** Rekap isian kuesioner tracer (respons terkirim terbaru tiap alumni). */
+export interface StatsQuestionnaire {
+  relevance: LabeledCount[]; // F14
+  educationLevel: LabeledCount[]; // F15
+  competencies: { key: string; name: string; atGraduation: number | null; required: number | null; respondents: number; belowRequiredRate: number | null }[]; // F17
+  employerType: LabeledCount[]; // F1101
+  workScope: LabeledCount[]; // F5D
+  jobSearch: { answered: number; items: LabeledCount[] }; // F4
+  applications: { sent: number | null; responded: number | null; interviewed: number | null; respondents: number }; // F6, F7, F7A
+  learning: { key: string; label: string; score: number | null; respondents: number }[]; // F21–F37
 }
 
 export interface PublicStats {
@@ -417,9 +433,18 @@ export interface PublicStats {
   respondents: number;
   responseRate: number | null;
   studyPrograms: number;
-  workingRate: number | null;
   partnerCompanies: number;
   progress: StatsProgress;
+}
+
+/** Peluang di halaman publik: lowongan dibuka (bisa per prodi) & seminar yang akan datang. */
+export interface PublicOpportunities {
+  openJobs: number;
+  upcomingSeminars: number;
+  /** Alumni berbeda yang pernah melamar lowongan di portal. */
+  alumniApplied: number;
+  /** Alumni berbeda yang pernah diundang melamar oleh perusahaan. */
+  alumniInvited: number;
 }
 
 // ---------------------------------------------------------------- publik: loker & seminar

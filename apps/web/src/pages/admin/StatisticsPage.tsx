@@ -3,22 +3,23 @@ import { KeyboardEvent, ReactNode, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PartnerInfoNotice } from '../../components/PartnerInfoNotice';
 import { BarList, ChartCard, DonutChart, TrendChart } from '../../components/stats/Charts';
+import { CompetencyGapChart, ScoreList } from '../../components/stats/QuestionnaireCharts';
 import { ProgressSection, YearSelect, yearText } from '../../components/stats/ProgressSection';
 import { CountStat } from '../../components/stats/StatParts';
-import { cx, ErrorState, Loading, PageHeader, pillClass } from '../../components/ui';
+import { cx, ErrorState, Loading, Notice, PageHeader, pillClass, Select } from '../../components/ui';
 import { get } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { greetingFor, todayLabel } from '../../lib/dayLabel';
 import { activityLabel, applicationStatusLabel } from '../../lib/labels';
-import type { StatsDashboard } from '../../lib/types';
+import type { StatsDashboard, StudyProgramRef } from '../../lib/types';
 
 const waitingLabel: Record<string, string> = { lt3: '< 3 bulan', '3to5': '3–5 bulan', '6to11': '6–11 bulan', gte12: '≥ 12 bulan' };
-const relevanceLabel: Record<string, string> = { tinggi: 'Erat', sedang: 'Cukup erat', rendah: 'Kurang erat' };
 const fmtRate = (v: number | null) => (v === null ? '—' : `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(v)}%`);
 
-type Tab = 'ringkasan' | 'mitra' | 'prodi';
+type Tab = 'ringkasan' | 'kuesioner' | 'mitra' | 'prodi';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'ringkasan', label: 'Ringkasan' },
+  { id: 'kuesioner', label: 'Hasil kuesioner' },
   { id: 'mitra', label: 'Perusahaan & rekrutmen' },
   { id: 'prodi', label: 'Per program studi' },
 ];
@@ -62,6 +63,68 @@ function Panel({ id, children }: { id: Tab; children: ReactNode }) {
   );
 }
 
+const toSlices = (rows: { key: string; label: string; count: number }[]) => rows.map((r) => ({ key: r.key, label: r.label, value: r.count }));
+const answeredText = (rows: { count: number }[], who: string) => {
+  const total = rows.reduce((t, r) => t + r.count, 0);
+  return total ? `Dari ${total} ${who}.` : undefined;
+};
+
+/** Infografis dari isian kuesioner tracer (respons terkirim terbaru tiap alumni). */
+function QuestionnairePanel({ q }: { q: StatsDashboard['questionnaire'] }) {
+  const a = q.applications;
+  return (
+    <Panel id="kuesioner">
+      <p className="text-body-sm text-steel">Diolah dari jawaban kuesioner tracer study; tiap alumni dihitung sekali memakai isian terakhir yang dikirim. Kode di judul mengacu ke instrumen Kemdiktisaintek.</p>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <ChartCard title="Seberapa relevan bidang studi dengan pekerjaan saat ini?" hint={`F14 · ${answeredText(q.relevance, 'responden yang bekerja') ?? 'Hanya ditanyakan ke responden yang bekerja.'}`}>
+          <BarList items={toSlices(q.relevance)} emptyText="Belum ada jawaban relevansi bidang studi." />
+        </ChartCard>
+        <ChartCard title="Seberapa sesuai jenjang pendidikan dengan pekerjaan saat ini?" hint={`F15 · ${answeredText(q.educationLevel, 'responden yang bekerja') ?? 'Hanya ditanyakan ke responden yang bekerja.'}`}>
+          <BarList tone="text-brand-deep" items={toSlices(q.educationLevel)} emptyText="Belum ada jawaban kesesuaian jenjang pendidikan." />
+        </ChartCard>
+        <ChartCard
+          title="Kompetensi saat lulus dibanding yang diperlukan dalam pekerjaan"
+          hint="F17 · Batang biru = dikuasai saat lulus, oranye = diperlukan dalam pekerjaan. Rata-rata skala 1 (sangat rendah) – 5 (sangat tinggi). Diurutkan dari kesenjangan terbesar; selisih negatif berarti bekal saat lulus masih di bawah kebutuhan kerja."
+          className="lg:col-span-2"
+        >
+          <CompetencyGapChart items={q.competencies} />
+        </ChartCard>
+        <ChartCard title="Di mana responden bekerja?" hint={`F1101 · ${answeredText(q.employerType, 'responden yang bekerja') ?? 'Jenis perusahaan/instansi.'}`}>
+          <BarList tone="text-tag" items={toSlices(q.employerType)} emptyText="Belum ada jawaban jenis tempat kerja." />
+        </ChartCard>
+        <ChartCard title="Seberapa luas lingkup tempat kerja atau usahanya?" hint={`F5D · ${answeredText(q.workScope, 'responden yang bekerja atau berwirausaha') ?? 'Lokal, nasional, atau internasional.'}`}>
+          {q.workScope.some((x) => x.count) ? (
+            <DonutChart title="Lingkup tempat kerja" centerLabel="responden" items={toSlices(q.workScope)} />
+          ) : (
+            <p className="text-body-sm text-steel">Belum ada jawaban lingkup tempat kerja.</p>
+          )}
+        </ChartCard>
+        <ChartCard title="Bagaimana responden mencari pekerjaan?" hint={`F4 · Boleh lebih dari satu jawaban; persentase dari ${q.jobSearch.answered} responden yang menjawab.`}>
+          <BarList tone="text-brand-deep" total={q.jobSearch.answered} items={toSlices(q.jobSearch.items)} emptyText="Belum ada jawaban cara mencari kerja." />
+        </ChartCard>
+        <ChartCard title="Seberapa besar usaha melamar sampai dapat kerja?" hint={`F6, F7, F7A · Rata-rata per responden${a.respondents ? `, dari ${a.respondents} responden` : ''}.`}>
+          {a.respondents ? (
+            <div className="grid grid-cols-3 gap-3">
+              <CountStat variant="tile" value={a.sent} label="Lamaran dikirim" />
+              <CountStat variant="tile" value={a.responded} label="Lamaran direspons" />
+              <CountStat variant="tile" value={a.interviewed} label="Undangan wawancara" />
+            </div>
+          ) : (
+            <p className="text-body-sm text-steel">Belum ada jawaban jumlah lamaran.</p>
+          )}
+        </ChartCard>
+        <ChartCard
+          title="Seberapa besar penekanan metode pembelajaran di prodi?"
+          hint="F21–F37 · Skor rata-rata: 5 = sangat besar, 1 = tidak ada. Bahan evaluasi kurikulum bersama hasil kompetensi di atas."
+          className="lg:col-span-2"
+        >
+          <ScoreList items={q.learning} emptyText="Belum ada jawaban metode pembelajaran." />
+        </ChartCard>
+      </div>
+    </Panel>
+  );
+}
+
 export function StatisticsPage() {
   const { user } = useAuth();
   const now = new Date();
@@ -75,24 +138,49 @@ export function StatisticsPage() {
       else n.set(key, value);
       return n;
     });
+  const prodi = params.get('prodi') ?? '';
   const q = useQuery({
-    queryKey: ['stats-dashboard', tahun],
-    queryFn: () => get<StatsDashboard>(`/admin/stats/dashboard?tahun=${encodeURIComponent(tahun)}`),
+    queryKey: ['stats-dashboard', tahun, prodi],
+    queryFn: () => get<StatsDashboard>(`/admin/stats/dashboard?tahun=${encodeURIComponent(tahun)}${prodi ? `&prodi=${encodeURIComponent(prodi)}` : ''}`),
     placeholderData: keepPreviousData,
   });
   const d = q.data;
   const limited = d?.scope === 'terbatas';
+  // Filter prodi hanya untuk super admin & admin kemahasiswaan (cakupan seluruh kampus).
+  const programs = useQuery({
+    queryKey: ['career-programs'],
+    queryFn: () => get<StudyProgramRef[]>('/admin/career/programs'),
+    enabled: d?.scope === 'semua',
+  });
+  const programText = d?.program ? `${d.program.level} ${d.program.name}` : null;
 
   return (
     <>
       <PageHeader
         eyebrow={todayLabel(now)}
         title={`${greetingFor(now)}, ${user?.name ?? ''}`.replace(/,\s*$/, '')}
-        actions={d && <YearSelect years={d.years} value={d.year} onChange={(v) => setParam('tahun', v, 'semua')} />}
+        actions={
+          d && (
+            <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+              {d.scope === 'semua' && (
+                <div className="w-full sm:w-64">
+                  <label htmlFor="prodi" className="mb-1.5 block text-body-sm font-medium text-ink">Program studi</label>
+                  <Select id="prodi" value={d.program?.id ?? ''} onChange={(e) => setParam('prodi', e.target.value, '')}>
+                    <option value="">Semua program studi</option>
+                    {programs.data?.map((p) => <option key={p.id} value={p.id}>{p.level} {p.name}</option>)}
+                  </Select>
+                </div>
+              )}
+              <YearSelect years={d.years} value={d.year} onChange={(v) => setParam('tahun', v, 'semua')} />
+            </div>
+          )
+        }
       >
         {limited
           ? `Statistik tracer study, hanya program studi dalam cakupan akun Anda, ${yearText(d?.year ?? null)}.`
-          : `Statistik tracer study seluruh alumni Politeknik TEDC, ${yearText(d?.year ?? null)}. Angka diperbarui paling lambat 1 menit.`}
+          : programText
+            ? `Statistik tracer study alumni ${programText}, ${yearText(d?.year ?? null)}. Angka diperbarui paling lambat 1 menit.`
+            : `Statistik tracer study seluruh alumni Politeknik TEDC, ${yearText(d?.year ?? null)}. Angka diperbarui paling lambat 1 menit.`}
       </PageHeader>
       <PartnerInfoNotice className="mb-6" />
 
@@ -134,18 +222,18 @@ export function StatisticsPage() {
                 <ChartCard title="Berapa lama sampai kerja pertama?" hint="Responden yang bekerja atau berwiraswasta dengan tanggal mulai diketahui.">
                   <BarList items={d.outcomes.waiting.map((w) => ({ key: w.key, label: waitingLabel[w.key], value: w.count }))} emptyText="Belum ada data masa tunggu." />
                 </ChartCard>
-                <ChartCard title="Seberapa erat pekerjaan dengan prodi?" hint="Penilaian alumni sendiri di kuesioner (F14).">
-                  <BarList tone="text-brand-deep" items={d.outcomes.relevance.map((r) => ({ key: r.key, label: relevanceLabel[r.key], value: r.count }))} emptyText="Belum ada jawaban keselarasan." />
-                </ChartCard>
-                <ChartCard title="Berapa pendapatan responden per bulan?" hint="Dikelompokkan ke rentang gaji di master data." className="lg:col-span-2">
+                <ChartCard title="Berapa pendapatan responden per bulan?" hint="Dikelompokkan ke rentang gaji di master data.">
                   <BarList tone="text-tag" items={d.outcomes.salary.map((s, i) => ({ key: String(i), label: s.label, value: s.count }))} emptyText="Belum ada responden yang mengisi gaji." />
                 </ChartCard>
               </div>
             </Panel>
           )}
 
+          {tab === 'kuesioner' && <QuestionnairePanel q={d.questionnaire} />}
+
           {tab === 'mitra' && (
             <Panel id="mitra">
+              {programText && <div className="mb-4"><Notice>Filter program studi tidak berlaku di bagian ini; angka di bawah mencakup seluruh program studi.</Notice></div>}
               <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
                 {d.companies.registered && (
                   <>
@@ -183,6 +271,7 @@ export function StatisticsPage() {
 
           {tab === 'prodi' && (
             <Panel id="prodi">
+              {programText && <div className="mb-4"><Notice>Filter program studi tidak berlaku di bagian ini; angka di bawah mencakup seluruh program studi.</Notice></div>}
               <ChartCard title="Capaian per program studi" hint={`${yearText(d.year)}. IKU 1 dihitung dari responden; masa tunggu dari responden yang bekerja.`}>
                 <div className="relative overflow-x-auto">
                   <table className="data-table min-w-[760px]">

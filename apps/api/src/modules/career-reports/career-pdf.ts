@@ -30,6 +30,19 @@ export interface PdfAchievement {
   credentialUrl: string | null;
 }
 
+export interface PdfCareer {
+  activityType: 'bekerja' | 'wiraswasta' | 'studi_lanjut' | 'mencari_kerja';
+  employmentType: 'full_time' | 'part_time' | 'kontrak' | 'magang' | 'freelance' | null;
+  organizationName: string | null;
+  position: string | null;
+  organizationLevel: 'lokal' | 'nasional' | 'multinasional' | null;
+  fieldRelevance: 'tinggi' | 'sedang' | 'rendah' | null;
+  province: string | null;
+  startDate: Date;
+  endDate: Date | null;
+  isCurrent: boolean;
+}
+
 export interface PdfAlumni {
   name: string;
   nim: string;
@@ -50,6 +63,8 @@ export interface PdfAlumni {
   tracerStatus: string | null;
   skills: string[];
   cvUrl: string | null; // tautan ke aplikasi (perlu login admin)
+  /** Seluruh riwayat karier, terbaru dulu. */
+  careers: PdfCareer[];
   achievements: PdfAchievement[];
 }
 
@@ -182,6 +197,52 @@ function achievementList(doc: Doc, items: PdfAchievement[], onNewPage: () => voi
   doc.x = PAGE.margin;
 }
 
+const CAREER_ACTIVITY: Record<PdfCareer['activityType'], string> = {
+  bekerja: 'Bekerja',
+  wiraswasta: 'Wiraswasta',
+  studi_lanjut: 'Studi lanjut',
+  mencari_kerja: 'Mencari kerja',
+};
+const EMPLOYMENT: Record<NonNullable<PdfCareer['employmentType']>, string> = {
+  full_time: 'Penuh waktu',
+  part_time: 'Paruh waktu',
+  kontrak: 'Kontrak',
+  magang: 'Magang',
+  freelance: 'Freelance',
+};
+const ORG_LEVEL: Record<NonNullable<PdfCareer['organizationLevel']>, string> = { lokal: 'Lokal', nasional: 'Nasional', multinasional: 'Multinasional' };
+const RELEVANCE: Record<NonNullable<PdfCareer['fieldRelevance']>, string> = { tinggi: 'tinggi', sedang: 'sedang', rendah: 'rendah' };
+
+/** Riwayat karier: jabatan & instansi tebal, lalu jenis, periode, tingkat, dan kesesuaian bidang. */
+function careerList(doc: Doc, items: PdfCareer[], onNewPage: () => void) {
+  if (!items.length) {
+    doc.fillColor(C.steel).font('Helvetica-Oblique').fontSize(9.5).text('Belum ada riwayat karier.', PAGE.margin, doc.y);
+    doc.y += 6;
+    return;
+  }
+  for (const c of items) {
+    ensureSpace(doc, 44, onNewPage);
+    const y = doc.y;
+    doc.circle(PAGE.margin + 4, y + 5.5, 2.2).fill(c.isCurrent ? C.success : C.brand);
+    const title = [c.position, c.organizationName].filter(Boolean).join(' — ') || CAREER_ACTIVITY[c.activityType];
+    doc.fillColor(C.ink).font('Helvetica-Bold').fontSize(10).text(c.isCurrent ? `${title}  (saat ini)` : title, PAGE.margin + 14, y, { width: CONTENT_W - 14 });
+    const end = c.isCurrent ? 'sekarang' : c.endDate ? fmtShort(c.endDate) : '';
+    const info = [
+      CAREER_ACTIVITY[c.activityType],
+      c.employmentType && EMPLOYMENT[c.employmentType],
+      `${fmtShort(c.startDate)}${end ? ` – ${end}` : ''}`,
+      c.organizationLevel && `Instansi ${ORG_LEVEL[c.organizationLevel]}`,
+      c.province,
+      c.fieldRelevance && `Kesesuaian bidang ${RELEVANCE[c.fieldRelevance]}`,
+    ]
+      .filter(Boolean)
+      .join('  ·  ');
+    doc.fillColor(C.steel).font('Helvetica').fontSize(9).text(info, PAGE.margin + 14, doc.y + 1, { width: CONTENT_W - 14 });
+    doc.y += 7;
+  }
+  doc.x = PAGE.margin;
+}
+
 function alumniProfile(doc: Doc, a: PdfAlumni, meta: PdfMeta) {
   const reheader = () => header(doc, meta, 'Profil Alumni', `${a.name} · ${a.nim}`);
   header(doc, meta, 'Profil Alumni', `Dicetak ${fmtDate(meta.generatedAt)}`);
@@ -224,6 +285,9 @@ function alumniProfile(doc: Doc, a: PdfAlumni, meta: PdfMeta) {
     ],
     reheader,
   );
+
+  sectionTitle(doc, 'Riwayat karier', reheader);
+  careerList(doc, a.careers, reheader);
 
   sectionTitle(doc, 'Curriculum vitae', reheader);
   if (a.cvUrl) {
