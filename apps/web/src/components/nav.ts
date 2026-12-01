@@ -88,14 +88,16 @@ export function navFor(user: MeResponse, site: { accreditationUrl?: string | nul
             ]
           : []),
         { to: '/admin/ekspor', label: 'Ekspor data', icon: 'download' },
+        { to: '/admin/laporan-akhir', label: 'Laporan akhir', icon: 'file' },
       ],
     },
     {
       title: 'Alumni',
+      // Data/akun alumni dan impor dikelola admin universitas; admin jurusan/prodi cukup melihat karier alumninya.
       items: [
-        { to: '/admin/alumni', label: 'Data & akun alumni', icon: 'database' },
+        ...(univ ? [{ to: '/admin/alumni', label: 'Data & akun alumni', icon: 'database' as const }] : []),
         { to: '/admin/karier-alumni', label: 'Karier alumni', icon: 'users' },
-        { to: '/admin/impor', label: 'Impor data', icon: 'upload' },
+        ...(univ ? [{ to: '/admin/impor', label: 'Impor data', icon: 'upload' as const }] : []),
       ],
     },
     {
@@ -108,6 +110,10 @@ export function navFor(user: MeResponse, site: { accreditationUrl?: string | nul
     },
     ...(univ
       ? [
+          {
+            title: 'Akses',
+            items: [{ to: '/admin/login-as', label: 'Login as jurusan', icon: 'key' as const }],
+          },
           {
             title: 'Mitra',
             items: [

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useState } from 'react';
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Loading, Notice, PageHeader, Select } from '../../components/ui';
+import { RegionFields } from '../../components/RegionFields';
 import { get, post } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { activityLabel, employmentTypeLabel, relevanceLabel } from '../../lib/labels';
@@ -182,9 +183,7 @@ function AddCareerForm({ currentStart, onClose }: { currentStart?: string; onClo
             )}
           </Field>
         )}
-        <Field label="Provinsi">
-          {(p) => <Input {...p} value={form.province} onChange={set('province')} placeholder="Contoh: Jawa Barat" />}
-        </Field>
+        <RegionFields withCity={false} province={form.province} onChange={(r) => setForm((f) => ({ ...f, province: r.province }))} />
         <Field label="Tanggal mulai" required>
           {(p) => <Input {...p} type="date" value={form.startDate} onChange={set('startDate')} />}
         </Field>

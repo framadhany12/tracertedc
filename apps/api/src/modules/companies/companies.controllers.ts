@@ -88,6 +88,14 @@ class AdminCompanyDto extends OmitType(CompanyProfileDto, ['name'] as const) {
   @IsOptional() @ValidateNested() @Type(() => CompanyAccountDto) account?: CompanyAccountDto;
 }
 
+class ResetPasswordDto {
+  @IsString()
+  @MinLength(8, { message: 'Sandi sementara minimal 8 karakter.' })
+  @MaxLength(100)
+  @Matches(/(?=.*[A-Za-z])(?=.*\d)/, { message: 'Sandi sementara harus memuat huruf dan angka.' })
+  password: string;
+}
+
 class ReasonDto {
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
 }
@@ -194,6 +202,18 @@ export class AdminCompaniesController {
   @Post(':id/account')
   createAccount(@CurrentUser() user: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @Body() dto: CompanyAccountDto, @ReqMeta() meta: RequestMeta) {
     return this.companies.adminCreateAccount(user, id, dto, meta);
+  }
+
+  /** Reset sandi akun anggota perusahaan; sandi sementara wajib diganti saat masuk. */
+  @Post(':id/members/:userId/password')
+  resetPassword(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseBigIntPipe) id: bigint,
+    @Param('userId', ParseBigIntPipe) userId: bigint,
+    @Body() dto: ResetPasswordDto,
+    @ReqMeta() meta: RequestMeta,
+  ) {
+    return this.companies.adminResetMemberPassword(user, id, userId, dto.password, meta);
   }
 
   @Post(':id/:action(approve|reject|suspend|restore)')

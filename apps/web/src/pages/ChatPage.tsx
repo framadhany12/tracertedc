@@ -100,7 +100,11 @@ function ThreadView({ id }: { id: string }) {
   useEffect(() => {
     queryClient.invalidateQueries({ queryKey: ['conversations'] });
   }, [thread.dataUpdatedAt, queryClient]);
-  useEffect(() => bottom.current?.scrollIntoView({ block: 'end' }), [thread.data?.pages[0]?.items.length]);
+  // Badan efek wajib blok: Chrome terbaru mengembalikan Promise dari scrollIntoView, dan React akan memanggilnya
+  // sebagai fungsi clean-up saat pesan bertambah → "destroy is not a function" → seluruh halaman hilang (layar hitam).
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: 'end' });
+  }, [thread.data?.pages[0]?.items.length]);
 
   const send = useMutation({
     mutationFn: async () => {

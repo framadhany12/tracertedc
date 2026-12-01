@@ -53,6 +53,11 @@ export class AlumniApplicationsController {
     return this.applications.listForAlumni(user.id);
   }
 
+  @Post('applications/:id/reactivate')
+  reactivate(@CurrentUser() user: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @Body() dto: ApplyDto) {
+    return this.applications.reactivate(user.id, id, { coverLetter: dto.coverLetter });
+  }
+
   @Post('applications/:id/withdraw')
   withdraw(@CurrentUser() user: AuthUser, @Param('id', ParseBigIntPipe) id: bigint) {
     return this.applications.withdraw(user.id, id);
@@ -71,6 +76,12 @@ export class AlumniApplicationsController {
   @Post('interviews/:id/reschedule')
   reschedule(@CurrentUser() user: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @Body() dto: InterviewResponseDto) {
     return this.applications.respondInterview(user.id, id, 'reschedule', dto.note);
+  }
+
+  /** Tidak melanjutkan wawancara; alasan wajib dan diteruskan ke perusahaan. */
+  @Post('interviews/:id/decline')
+  decline(@CurrentUser() user: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @Body() dto: InterviewResponseDto) {
+    return this.applications.respondInterview(user.id, id, 'decline', dto.note);
   }
 }
 

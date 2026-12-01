@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import type { Channel, Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { DEFAULT_ALUMNI_PASSWORD } from '../imports/import-rows';
 import { AppException, notFound } from '../../common/app-exception';
@@ -23,7 +23,6 @@ export interface ActivationInput {
   email?: string;
   phone?: string;
   emailCode?: string;
-  phoneCode?: string;
   consent: boolean;
 }
 
@@ -54,21 +53,17 @@ export class AccountsService {
     return token;
   }
 
-  private async sendActivation(user: { id: bigint; name: string; email: string | null; phone: string | null }, token: string, channels: Channel[], tx: Prisma.TransactionClient | PrismaService) {
+  /** Tautan aktivasi hanya lewat email. Alumni tanpa email diaktifkan manual oleh admin. */
+  private async sendActivation(user: { id: bigint; name: string; email: string | null }, token: string, tx: Prisma.TransactionClient | PrismaService) {
     const vars = { nama: user.name, tautan: `${webUrl()}/aktivasi/${token}` };
-    for (const channel of channels) {
-      await this.messaging.send(
-        { userId: user.id, channel, purpose: 'activation', recipient: channel === 'email' ? user.email : user.phone, templateCode: 'activation', vars },
-        tx,
-      );
-    }
+    await this.messaging.send({ userId: user.id, channel: 'email', purpose: 'activation', recipient: user.email, templateCode: 'activation', vars }, tx);
   }
 
   /**
    * Idempoten: tidak pernah membuat akun ganda. Akun yang sudah ada tetapi belum diaktivasi
    * mendapat tautan baru (token lama dibatalkan); akun aktif dilewati.
    */
-  async generate(admin: AuthUser, alumniIds: bigint[], channels: Channel[], meta: RequestMeta) {
+  async generate(admin: AuthUser, alumniIds: bigint[], meta: RequestMeta) {
     const scope = await scopedStudyProgramIds(this.prisma, admin);
     const targets = await this.prisma.alumni.findMany({
       where: { id: { in: alumniIds }, deletedAt: null, ...(scope ? { studyProgramId: { in: scope } } : {}) },
@@ -86,7 +81,7 @@ export class AccountsService {
         const user = a.user;
         await this.prisma.$transaction(async (tx) => {
           const token = await this.newActivation(user.id, tx);
-          await this.sendActivation(user, token, channels, tx);
+          await this.sendActivation(user, token, tx);
         });
         resent++;
         continue;
@@ -107,16 +102,16 @@ export class AccountsService {
         });
         await tx.alumni.update({ where: { id: a.id }, data: { userId: user.id } });
         const token = await this.newActivation(user.id, tx);
-        await this.sendActivation(user, token, channels, tx);
+        await this.sendActivation(user, token, tx);
       });
       created++;
     }
-    await this.audit.log({ userId: admin.id, action: 'accounts.generate', newValues: { created, resent, skipped, channels }, meta });
+    await this.audit.log({ userId: admin.id, action: 'accounts.generate', newValues: { created, resent, skipped, channels: ['email'] }, meta });
     return { created, resent, skipped };
   }
 
   /** Kirim ulang membatalkan token lama. Akun yang sudah aktif dilewati. */
-  async resend(admin: AuthUser, alumniIds: bigint[], channels: Channel[], meta: RequestMeta) {
+  async resend(admin: AuthUser, alumniIds: bigint[], meta: RequestMeta) {
     const scope = await scopedStudyProgramIds(this.prisma, admin);
     const targets = await this.prisma.alumni.findMany({
       where: { id: { in: alumniIds }, deletedAt: null, user: { status: 'pending_activation' }, ...(scope ? { studyProgramId: { in: scope } } : {}) },
@@ -125,10 +120,10 @@ export class AccountsService {
     for (const a of targets) {
       await this.prisma.$transaction(async (tx) => {
         const token = await this.newActivation(a.user!.id, tx);
-        await this.sendActivation(a.user!, token, channels, tx);
+        await this.sendActivation(a.user!, token, tx);
       });
     }
-    await this.audit.log({ userId: admin.id, action: 'accounts.resend', newValues: { sent: targets.length, channels }, meta });
+    await this.audit.log({ userId: admin.id, action: 'accounts.resend', newValues: { sent: targets.length, channels: ['email'] }, meta });
     return { sent: targets.length, skipped: alumniIds.length - targets.length };
   }
 
@@ -244,15 +239,19 @@ export class AccountsService {
     };
   }
 
-  async sendActivationOtp(token: string, channel: Channel, target: string) {
+  /** Kode verifikasi hanya untuk email baru (pengiriman WhatsApp sudah dihapus). */
+  async sendActivationOtp(token: string, target: string) {
     const { user } = await this.activationByToken(token);
-    const normalized = channel === 'whatsapp' ? normalizePhone(target) : target.trim().toLowerCase();
-    if (!normalized) throw new AppException('VALIDATION_FAILED', 'Nomor HP tidak valid.', HttpStatus.UNPROCESSABLE_ENTITY);
-    await this.otp.send(user, channel, normalized);
+    const normalized = target.trim().toLowerCase();
+    if (!normalized) throw new AppException('VALIDATION_FAILED', 'Email tidak valid.', HttpStatus.UNPROCESSABLE_ENTITY);
+    await this.otp.send(user, 'email', normalized);
     return { target: normalized };
   }
 
-  /** Kontak yang diubah wajib diverifikasi OTP; kontak dari data kampus dianggap sudah benar. */
+  /**
+   * Email yang diubah wajib diverifikasi OTP; kontak dari data kampus dianggap sudah benar.
+   * Nomor HP baru tidak bisa diverifikasi (tanpa WhatsApp), jadi disimpan sebagai belum terverifikasi.
+   */
   async activate(token: string, input: ActivationInput, meta: RequestMeta) {
     const row = await this.activationByToken(token);
     const user = row.user;
@@ -271,7 +270,6 @@ export class AccountsService {
       }
       await this.otp.verify(user.id, 'email', email, input.emailCode ?? '');
     }
-    if (phone && phone !== user.phone) await this.otp.verify(user.id, 'whatsapp', phone, input.phoneCode ?? '');
 
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
@@ -284,7 +282,7 @@ export class AccountsService {
           email,
           phone,
           emailVerifiedAt: email ? now : null,
-          phoneVerifiedAt: phone ? now : null,
+          phoneVerifiedAt: phone && phone === user.phone ? now : null,
         },
       });
       // Kontak terverifikasi alumni menang atas data dari impor ulang.
@@ -306,21 +304,20 @@ export class AccountsService {
     const user = await this.prisma.user.findFirst({ where: { deletedAt: null, OR: [{ username: id }, { email: id.toLowerCase() }] } });
     if (user && user.status === 'pending_activation' && user.role === 'alumni') {
       const token = await this.newActivation(user.id, this.prisma);
-      await this.sendActivation(user, token, user.email ? ['email'] : ['whatsapp'], this.prisma);
-    } else if (user && user.status === 'active') {
+      await this.sendActivation(user, token, this.prisma);
+    } else if (user && user.status === 'active' && user.email) {
       const token = randomToken();
       await this.prisma.passwordResetToken.create({ data: { userId: user.id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + 3_600_000) } });
-      const channel: Channel = user.email ? 'email' : 'whatsapp';
       await this.messaging.send({
         userId: user.id,
-        channel,
+        channel: 'email',
         purpose: 'password_reset',
-        recipient: channel === 'email' ? user.email : user.phone,
+        recipient: user.email,
         templateCode: 'password_reset',
         vars: { nama: user.name, tautan: `${webUrl()}/reset-sandi/${token}` },
       });
     }
-    return { message: 'Jika data cocok, tautan sudah dikirim ke email atau WhatsApp yang terdaftar.' };
+    return { message: 'Jika data cocok, tautan sudah dikirim ke email yang terdaftar. Tidak punya email? Hubungi admin tracer.' };
   }
 
   private async resetByToken(token: string) {

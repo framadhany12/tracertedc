@@ -30,10 +30,9 @@ interface Summary {
 export function ReminderPanel({ periodId, active }: { periodId: string; active: boolean }) {
   const queryClient = useQueryClient();
   const [statuses, setStatuses] = useState(['belum_mengisi']);
-  const [channels, setChannels] = useState(['email', 'whatsapp']);
   const history = useQuery({ queryKey: ['campaigns', periodId], queryFn: () => get<Campaign[]>(`/admin/tracer-periods/${periodId}/reminder-campaigns`) });
   const send = useMutation({
-    mutationFn: () => post<{ targetCount: number; queuedCount: number; skippedCount: number }>(`/admin/tracer-periods/${periodId}/reminders`, { targetStatuses: statuses, channels }),
+    mutationFn: () => post<{ targetCount: number; queuedCount: number; skippedCount: number }>(`/admin/tracer-periods/${periodId}/reminders`, { targetStatuses: statuses, channels: ['email'] }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['campaigns', periodId] }),
   });
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -41,10 +40,10 @@ export function ReminderPanel({ periodId, active }: { periodId: string; active: 
   return (
     <section className="mt-10" aria-labelledby="reminder-title">
       <h2 id="reminder-title" className="text-h5">Kirim pengingat</h2>
-      <p className="mt-1 text-body-sm text-steel">Alumni yang sudah diingatkan lewat channel yang sama dalam 24 jam terakhir otomatis dilewati.</p>
+      <p className="mt-1 text-body-sm text-steel">Pengingat dikirim lewat email. Alumni yang sudah diingatkan dalam 24 jam terakhir otomatis dilewati.</p>
       {active ? (
         <Card className="mt-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4">
             <fieldset>
               <legend className="text-body-sm font-medium text-ink">Target</legend>
               <div className="mt-2 flex flex-col gap-2">
@@ -52,17 +51,10 @@ export function ReminderPanel({ periodId, active }: { periodId: string; active: 
                 <Checkbox label="Sedang mengisi" checked={statuses.includes('sedang_mengisi')} onChange={() => toggle(statuses, setStatuses, 'sedang_mengisi')} />
               </div>
             </fieldset>
-            <fieldset>
-              <legend className="text-body-sm font-medium text-ink">Channel</legend>
-              <div className="mt-2 flex flex-col gap-2">
-                <Checkbox label="Email" checked={channels.includes('email')} onChange={() => toggle(channels, setChannels, 'email')} />
-                <Checkbox label="WhatsApp" checked={channels.includes('whatsapp')} onChange={() => toggle(channels, setChannels, 'whatsapp')} />
-              </div>
-            </fieldset>
           </div>
           {send.error && <div className="mt-3"><Notice tone="error">{(send.error as Error).message}</Notice></div>}
-          {send.data && <div className="mt-3"><Notice tone="success">{send.data.queuedCount} pesan diantrekan untuk {send.data.targetCount} alumni; {send.data.skippedCount} dilewati (tanpa kontak atau sudah diingatkan 24 jam terakhir).</Notice></div>}
-          <Button className="mt-4" busy={send.isPending} disabled={!statuses.length || !channels.length} onClick={() => send.mutate()}>Kirim pengingat</Button>
+          {send.data && <div className="mt-3"><Notice tone="success">{send.data.queuedCount} pesan diantrekan untuk {send.data.targetCount} alumni; {send.data.skippedCount} dilewati (tanpa email atau sudah diingatkan 24 jam terakhir).</Notice></div>}
+          <Button className="mt-4" busy={send.isPending} disabled={!statuses.length} onClick={() => send.mutate()}>Kirim pengingat</Button>
         </Card>
       ) : (
         <p className="mt-3 text-body-sm text-steel">Pengingat hanya bisa dikirim saat periode aktif.</p>

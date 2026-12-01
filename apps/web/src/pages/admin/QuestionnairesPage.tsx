@@ -42,6 +42,41 @@ const mapsToLabel: Record<string, string> = {
   field_relevance: 'Kesesuaian bidang (tinggi/sedang/rendah atau kode F14)',
   province: 'Provinsi',
 };
+/** Alasan kuesioner tidak bisa dihapus (null = boleh). Aturan yang sama dicek ulang di API. */
+const deleteBlocker = (q: QuestionnaireRow) =>
+  q.isLocked ? 'Kuesioner terkunci tidak bisa dihapus' : q._count.tracerPeriods > 0 ? 'Masih dipakai periode tracer' : null;
+
+/** Konfirmasi sebelum menghapus; penghapusan tidak bisa dibatalkan. */
+function ConfirmDelete({ open, title, children, busy, error, onConfirm, onClose }: {
+  open: boolean;
+  title: string;
+  children: React.ReactNode;
+  busy: boolean;
+  error: unknown;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={title}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>Batal</Button>
+          <Button variant="danger" busy={busy} onClick={onConfirm}>Hapus</Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3 text-body-sm text-charcoal">
+        {children}
+        <p>Tindakan ini tidak bisa dibatalkan.</p>
+        {error ? <Notice tone="error">{(error as Error).message}</Notice> : null}
+      </div>
+    </Modal>
+  );
+}
+
 const operatorLabel = { equals: 'sama dengan', not_equals: 'tidak sama dengan', in: 'salah satu dari', not_in: 'bukan salah satu dari', answered: 'sudah dijawab' } as const;
 
 export function QuestionnairesPage() {
@@ -51,6 +86,15 @@ export function QuestionnairesPage() {
   const [type, setType] = useState<'kemdikti' | 'internal'>('kemdikti');
   const [creating, setCreating] = useState(false);
   const create = useMutation({ mutationFn: () => post<QuestionnaireRow>('/admin/questionnaires', { title, type }), onSuccess: (q) => navigate(`/admin/kuesioner/${q.id}`) });
+  const queryClient = useQueryClient();
+  const [deleting, setDeleting] = useState<QuestionnaireRow | null>(null);
+  const remove = useMutation({
+    mutationFn: (q: QuestionnaireRow) => del(`/admin/questionnaires/${q.id}`),
+    onSuccess: () => {
+      setDeleting(null);
+      queryClient.invalidateQueries({ queryKey: ['questionnaires'] });
+    },
+  });
 
   return (
     <>
@@ -86,13 +130,39 @@ export function QuestionnairesPage() {
                   <td className="text-right tabular-nums">{q._count.questions}</td>
                   <td className="text-right tabular-nums">{q._count.tracerPeriods}</td>
                   <td>{q.isLocked ? <Badge>Terkunci</Badge> : <Badge tone="info">Bisa diubah</Badge>}</td>
-                  <td className="text-right"><RowActions><IconLink to={`/admin/kuesioner/${q.id}`} icon={q.isLocked ? 'eye' : 'pencil'} label={q.isLocked ? 'Lihat kuesioner' : 'Ubah kuesioner'} /></RowActions></td>
+                  <td className="text-right">
+                    <RowActions>
+                      <IconLink to={`/admin/kuesioner/${q.id}`} icon={q.isLocked ? 'eye' : 'pencil'} label={q.isLocked ? 'Lihat kuesioner' : 'Ubah kuesioner'} />
+                      <IconButton
+                        icon="trash"
+                        tone="danger"
+                        label={deleteBlocker(q) ?? 'Hapus kuesioner'}
+                        disabled={!!deleteBlocker(q)}
+                        onClick={() => {
+                          remove.reset();
+                          setDeleting(q);
+                        }}
+                      />
+                    </RowActions>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </TableWrap>
       )}
+      <ConfirmDelete
+        open={!!deleting}
+        title="Hapus kuesioner?"
+        busy={remove.isPending}
+        error={remove.error}
+        onConfirm={() => deleting && remove.mutate(deleting)}
+        onClose={() => setDeleting(null)}
+      >
+        <p>
+          Kuesioner <strong>{deleting?.title}</strong> (versi {deleting?.version}) beserta {deleting?._count.questions ?? 0} pertanyaan, opsi, dan kondisi tampilnya akan dihapus.
+        </p>
+      </ConfirmDelete>
       <Modal
         open={creating}
         onClose={() => setCreating(false)}
@@ -138,6 +208,14 @@ export function QuestionnaireEditorPage() {
   const [sectionTitle, setSectionTitle] = useState('');
   const addSection = useMutation({ mutationFn: () => post(`/admin/questionnaires/${id}/sections`, { title: sectionTitle }), onSuccess: () => { setSectionTitle(''); refresh(); } });
   const duplicate = useMutation({ mutationFn: () => post<QuestionnaireRow>(`/admin/questionnaires/${id}/duplicate`), onSuccess: (n) => navigate(`/admin/kuesioner/${n.id}`) });
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const removeQuestionnaire = useMutation({
+    mutationFn: () => del(`/admin/questionnaires/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['questionnaires'] });
+      navigate('/admin/kuesioner', { replace: true });
+    },
+  });
   const reorder = useMutation({
     mutationFn: (sections: { id: string; questionIds: string[] }[]) => put(`/admin/questionnaires/${id}/order`, { sections }),
     onSuccess: refresh,
@@ -170,10 +248,37 @@ export function QuestionnaireEditorPage() {
       <PageHeader
         eyebrow={`Versi ${data.version} · ${all.length} pertanyaan`}
         title={data.title}
-        actions={<Button variant="secondary" busy={duplicate.isPending} onClick={() => duplicate.mutate()}>Buat versi baru</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" busy={duplicate.isPending} onClick={() => duplicate.mutate()}>Buat versi baru</Button>
+            {!deleteBlocker(data) && (
+              <Button
+                variant="danger"
+                onClick={() => {
+                  removeQuestionnaire.reset();
+                  setConfirmDelete(true);
+                }}
+              >
+                Hapus kuesioner
+              </Button>
+            )}
+          </div>
+        }
       >
         {data.isLocked ? 'Terkunci karena sudah dipakai periode. Buat versi baru untuk mengubah.' : 'Perubahan tersimpan langsung. Kuesioner terkunci begitu periode yang memakainya diaktifkan.'}
       </PageHeader>
+      <ConfirmDelete
+        open={confirmDelete}
+        title="Hapus kuesioner?"
+        busy={removeQuestionnaire.isPending}
+        error={removeQuestionnaire.error}
+        onConfirm={() => removeQuestionnaire.mutate()}
+        onClose={() => setConfirmDelete(false)}
+      >
+        <p>
+          Kuesioner <strong>{data.title}</strong> beserta {data.sections.length} bagian dan {all.length} pertanyaan akan dihapus.
+        </p>
+      </ConfirmDelete>
       {(reorder.error || duplicate.error) && <div className="mb-4"><Notice tone="error">{((reorder.error ?? duplicate.error) as Error).message}</Notice></div>}
 
       <div className="flex flex-col gap-8">
@@ -212,7 +317,14 @@ function SectionBlock({ section: s, index, total, locked, allQuestions, onChange
   onMoveQuestion: (qi: number, dir: -1 | 1) => void;
 }) {
   const [adding, setAdding] = useState(false);
-  const remove = useMutation({ mutationFn: () => del(`/admin/sections/${s.id}`), onSuccess: onChange });
+  const [confirming, setConfirming] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => del(`/admin/sections/${s.id}`),
+    onSuccess: () => {
+      setConfirming(false);
+      onChange();
+    },
+  });
   return (
     <section className="rounded-xl border border-hairline bg-panel">
       <header className="flex flex-col gap-2 border-b border-hairline-soft p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -225,10 +337,23 @@ function SectionBlock({ section: s, index, total, locked, allQuestions, onChange
           <RowActions>
             <IconButton icon="arrowUp" label="Naikkan bagian" disabled={index === 0} onClick={() => onMove(index, -1)} />
             <IconButton icon="arrowDown" label="Turunkan bagian" disabled={index === total - 1} onClick={() => onMove(index, 1)} />
-            <IconButton icon="trash" label="Hapus bagian" tone="danger" busy={remove.isPending} onClick={() => remove.mutate()} />
+            <IconButton
+              icon="trash"
+              label="Hapus bagian"
+              tone="danger"
+              onClick={() => {
+                remove.reset();
+                setConfirming(true);
+              }}
+            />
           </RowActions>
         )}
       </header>
+      <ConfirmDelete open={confirming} title="Hapus bagian?" busy={remove.isPending} error={remove.error} onConfirm={() => remove.mutate()} onClose={() => setConfirming(false)}>
+        <p>
+          Bagian <strong>{s.title}</strong>{s.questions.length ? ` beserta ${s.questions.length} pertanyaan di dalamnya` : ''} akan dihapus. Kondisi tampil pertanyaan lain yang bergantung pada pertanyaan di bagian ini ikut terhapus.
+        </p>
+      </ConfirmDelete>
       <ol className="divide-y divide-hairline-soft">
         {s.questions.map((q, qi) => (
           <QuestionRow key={q.id} question={q} locked={locked} allQuestions={allQuestions} onChange={onChange} canUp={qi > 0} canDown={qi < s.questions.length - 1} onMove={(dir) => onMoveQuestion(qi, dir)} />
@@ -253,7 +378,15 @@ function QuestionRow({ question: q, locked, allQuestions, onChange, canUp, canDo
   onMove: (dir: -1 | 1) => void;
 }) {
   const [mode, setMode] = useState<'view' | 'edit' | 'conditions'>('view');
-  const remove = useMutation({ mutationFn: () => del(`/admin/questions/${q.id}`), onSuccess: onChange });
+  const [confirming, setConfirming] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => del(`/admin/questions/${q.id}`),
+    onSuccess: () => {
+      setConfirming(false);
+      onChange();
+    },
+  });
+  const dependents = allQuestions.filter((x) => x.conditions.some((c) => String(c.dependsOnQuestionId) === q.id)).length;
   const source = (id: string) => allQuestions.find((x) => x.id === String(id));
 
   return (
@@ -293,11 +426,24 @@ function QuestionRow({ question: q, locked, allQuestions, onChange, canUp, canDo
                   tone={mode === 'conditions' ? 'primary' : 'neutral'}
                   onClick={() => setMode(mode === 'conditions' ? 'view' : 'conditions')}
                 />
-                <IconButton icon="trash" label="Hapus pertanyaan" tone="danger" busy={remove.isPending} onClick={() => remove.mutate()} />
+                <IconButton
+                  icon="trash"
+                  label="Hapus pertanyaan"
+                  tone="danger"
+                  onClick={() => {
+                    remove.reset();
+                    setConfirming(true);
+                  }}
+                />
               </RowActions>
             )}
           </div>
-          {remove.error && <div className="mt-2"><Notice tone="error">{(remove.error as Error).message}</Notice></div>}
+          <ConfirmDelete open={confirming} title="Hapus pertanyaan?" busy={remove.isPending} error={remove.error} onConfirm={() => remove.mutate()} onClose={() => setConfirming(false)}>
+            <p>
+              Pertanyaan <strong>{q.text}</strong> beserta opsinya akan dihapus.
+              {dependents > 0 && ` ${dependents} pertanyaan lain memakai pertanyaan ini sebagai syarat tampil; syarat itu ikut terhapus sehingga pertanyaannya selalu tampil.`}
+            </p>
+          </ConfirmDelete>
           {mode === 'conditions' && <ConditionsEditor question={q} candidates={allQuestions.filter((x) => x.id !== q.id)} onDone={() => { setMode('view'); onChange(); }} />}
         </>
       )}

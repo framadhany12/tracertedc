@@ -36,6 +36,11 @@ const STATUS_TITLE: Record<ApplicationStatus, string> = {
   withdrawn: 'Lamaran ditarik',
 };
 
+export type InterviewAnswer = 'confirm' | 'reschedule' | 'decline';
+
+/** Jatah alumni mengaktifkan kembali sendiri lamaran yang ditarik. */
+export const MAX_SELF_REACTIVATION = 1;
+
 @Injectable()
 export class ApplicationsService {
   constructor(
@@ -55,7 +60,10 @@ export class ApplicationsService {
     const existing = await this.prisma.jobApplication.findUnique({
       where: { jobPostingId_alumniId: { jobPostingId: jobId, alumniId: alumni.id } },
     });
-    if (existing) throw new AppException('ALREADY_APPLIED', 'Anda sudah melamar lowongan ini.', HttpStatus.CONFLICT);
+    if (existing) {
+      if (existing.status !== 'withdrawn') throw new AppException('ALREADY_APPLIED', 'Anda sudah melamar lowongan ini.', HttpStatus.CONFLICT);
+      return this.reactivate(userId, existing.id, { coverLetter, invitationId });
+    }
 
     const cv = await this.alumniService.assertCanApply(alumni.id);
     // Tidak memenuhi prodi/IPK tetap boleh melamar; perusahaan yang memutuskan.
@@ -105,12 +113,22 @@ export class ApplicationsService {
         meetsRequirements: true,
         createdAt: true,
         statusChangedAt: true,
+        reactivationCount: true,
         jobPosting: { select: { id: true, title: true, city: true, workMode: true, company: { select: { name: true } } } },
         histories: { orderBy: { createdAt: 'asc' }, select: { toStatus: true, createdAt: true, note: true } },
         interviews: { orderBy: { scheduledAt: 'desc' } },
         careerEntries: { where: { deletedAt: null }, select: { id: true } },
       },
       orderBy: { updatedAt: 'desc' },
+    }).then(async (rows) => {
+      const open = new Set(
+        (await this.prisma.jobPosting.findMany({ where: { id: { in: rows.map((r) => r.jobPosting.id) }, ...this.jobs.openWhere() }, select: { id: true } })).map((j) => j.id.toString()),
+      );
+      return rows.map((r) => ({
+        ...r,
+        reactivationsLeft: Math.max(0, MAX_SELF_REACTIVATION - r.reactivationCount),
+        jobOpen: open.has(r.jobPosting.id.toString()),
+      }));
     });
   }
 
@@ -125,39 +143,132 @@ export class ApplicationsService {
     return { alumni, application };
   }
 
+  /**
+   * Mengaktifkan kembali lamaran yang ditarik → `applied` lagi (seleksi diulang dari awal).
+   * - Atas inisiatif alumni: hanya MAX_SELF_REACTIVATION (1) kali per lamaran.
+   * - Lewat undangan perusahaan: selalu boleh dan tidak memakai jatah, karena perusahaan yang meminta.
+   */
+  async reactivate(userId: bigint, applicationId: bigint, opts: { coverLetter?: string; invitationId?: bigint } = {}) {
+    const { alumni, application } = await this.ownApplication(userId, applicationId);
+    if (application.status !== 'withdrawn') throw new AppException('INVALID_STATUS_TRANSITION', 'Hanya lamaran yang ditarik yang bisa diaktifkan kembali.', HttpStatus.CONFLICT);
+    const viaInvitation = opts.invitationId !== undefined;
+    if (!viaInvitation && application.reactivationCount >= MAX_SELF_REACTIVATION) {
+      throw new AppException(
+        'ALREADY_APPLIED',
+        'Kesempatan mengaktifkan kembali lamaran ini sudah Anda pakai. Anda hanya bisa melamar lagi bila perusahaan mengundang Anda.',
+        HttpStatus.CONFLICT,
+        { reactivationUsed: true },
+      );
+    }
+    const job = await this.jobs.assertOpen(application.jobPostingId);
+    const cv = await this.alumniService.assertCanApply(alumni.id);
+    const fit = this.jobs.matches(job, alumni);
+    const employerIds = (await this.prisma.companyUser.findMany({ where: { companyId: job.companyId } })).map((m) => m.userId);
+
+    return this.prisma.$transaction(async (tx) => {
+      // Guard optimistik: tetap `withdrawn` sejak dibaca, dan jatah belum terpakai oleh permintaan paralel.
+      const { count } = await tx.jobApplication.updateMany({
+        where: { id: application.id, status: 'withdrawn', ...(viaInvitation ? {} : { reactivationCount: { lt: MAX_SELF_REACTIVATION } }) },
+        data: {
+          status: 'applied',
+          statusChangedAt: new Date(),
+          cvDocumentId: cv?.id ?? null,
+          meetsRequirements: fit.matches,
+          rejectionReason: null,
+          ...(opts.coverLetter?.trim() ? { coverLetter: opts.coverLetter.trim() } : {}),
+          ...(viaInvitation ? { jobInvitationId: opts.invitationId } : { reactivationCount: { increment: 1 } }),
+        },
+      });
+      if (!count) throw new AppException('INVALID_STATUS_TRANSITION', 'Status lamaran baru saja berubah. Muat ulang halaman.', HttpStatus.CONFLICT);
+      await tx.applicationStatusHistory.create({
+        data: {
+          jobApplicationId: application.id,
+          fromStatus: 'withdrawn',
+          toStatus: 'applied',
+          changedById: userId,
+          note: viaInvitation ? 'Diaktifkan kembali lewat undangan perusahaan' : 'Diaktifkan kembali oleh alumni',
+        },
+      });
+      // Percakapan lama dibuka lagi; lewat undangan tanpa percakapan → buat baru.
+      const reopened = await tx.conversation.updateMany({ where: { jobApplicationId: application.id }, data: { readOnlyAt: null } });
+      if (!reopened.count && viaInvitation) {
+        await tx.conversation.create({ data: { jobApplicationId: application.id, companyId: job.companyId, alumniId: alumni.id, openedReason: 'invitation' } });
+      }
+      await this.notifications.notify(
+        employerIds,
+        {
+          type: 'application.new',
+          title: `Lamaran diaktifkan kembali: ${alumni.name}`,
+          body: viaInvitation ? `${job.title} · menerima undangan Anda` : job.title,
+          data: { url: `/rekrutmen/lowongan/${job.id}`, applicationId: application.id.toString() },
+          channels: ['email'],
+        },
+        tx,
+      );
+      this.realtime.emit(`company:${job.companyId}`, 'application:new', { jobId: job.id.toString(), applicationId: application.id.toString() });
+      return tx.jobApplication.findUniqueOrThrow({ where: { id: application.id } });
+    });
+  }
+
   async withdraw(userId: bigint, applicationId: bigint) {
     const { application } = await this.ownApplication(userId, applicationId);
+    if (application.status === 'interview') {
+      throw new AppException(
+        'INVALID_STATUS_TRANSITION',
+        'Lamaran yang sudah dijadwalkan wawancara tidak bisa ditarik. Pilih "Tidak melanjutkan wawancara" disertai alasan bila Anda tidak ingin melanjutkan.',
+        HttpStatus.CONFLICT,
+      );
+    }
     return this.changeStatus(application.id, application.status, { status: 'withdrawn' }, userId, 'alumni');
   }
 
-  async respondInterview(userId: bigint, interviewId: bigint, action: 'confirm' | 'reschedule', note?: string) {
+  /**
+   * Jawaban alumni atas jadwal wawancara: lanjut (confirm), minta jadwal lain (reschedule), atau tidak melanjutkan
+   * (decline, alasan wajib). Tidak melanjutkan bisa dipilih juga setelah sempat mengonfirmasi.
+   * Lamaran tetap di tahap wawancara; perusahaan yang menutupnya.
+   */
+  async respondInterview(userId: bigint, interviewId: bigint, action: InterviewAnswer, note?: string) {
     const interview = await this.prisma.interviewSchedule.findUnique({ where: { id: interviewId } });
     if (!interview) throw notFound('Jadwal wawancara');
-    const { application } = await this.ownApplication(userId, interview.jobApplicationId);
-    if (interview.status !== 'proposed' && interview.status !== 'reschedule_requested') {
+    const { alumni, application } = await this.ownApplication(userId, interview.jobApplicationId);
+    const open: string[] = action === 'decline' ? ['proposed', 'reschedule_requested', 'confirmed'] : ['proposed', 'reschedule_requested'];
+    if (application.status !== 'interview' || !open.includes(interview.status)) {
       throw new AppException('INVALID_STATUS_TRANSITION', 'Jadwal ini sudah tidak bisa diubah.', HttpStatus.CONFLICT);
     }
-    if (action === 'reschedule' && !note?.trim()) {
+    const text = note?.trim() || undefined;
+    if (action === 'reschedule' && !text) {
       throw new AppException('VALIDATION_FAILED', 'Tulis waktu alternatif yang Anda usulkan.', HttpStatus.UNPROCESSABLE_ENTITY);
     }
+    if (action === 'decline' && (!text || text.length < 5)) {
+      throw new AppException('VALIDATION_FAILED', 'Tulis alasan Anda tidak melanjutkan wawancara (minimal 5 karakter).', HttpStatus.UNPROCESSABLE_ENTITY);
+    }
     const employerIds = (await this.prisma.companyUser.findMany({ where: { companyId: application.jobPosting.companyId } })).map((m) => m.userId);
+    const result = { confirm: 'confirmed', reschedule: 'reschedule_requested', decline: 'declined' } as const;
+    const title = {
+      confirm: 'Pelamar melanjutkan wawancara',
+      reschedule: 'Pelamar meminta jadwal ulang',
+      decline: 'Pelamar tidak melanjutkan wawancara',
+    };
     await this.prisma.$transaction(async (tx) => {
-      await tx.interviewSchedule.update({
-        where: { id: interviewId },
-        data: { status: action === 'confirm' ? 'confirmed' : 'reschedule_requested', alumniResponseNote: note ?? null },
+      // Guard optimistik: status jadwal belum berubah sejak dibaca.
+      const { count } = await tx.interviewSchedule.updateMany({
+        where: { id: interviewId, status: interview.status },
+        data: { status: result[action], alumniResponseNote: text ?? null },
       });
+      if (!count) throw new AppException('INVALID_STATUS_TRANSITION', 'Jadwal baru saja berubah. Muat ulang halaman.', HttpStatus.CONFLICT);
       await this.notifications.notify(
         employerIds,
         {
           type: `interview.${action}`,
-          title: action === 'confirm' ? 'Pelamar mengonfirmasi jadwal wawancara' : 'Pelamar meminta jadwal ulang',
-          body: note,
+          title: title[action],
+          body: `${alumni.name} · ${application.jobPosting.title}${text ? ` · ${text}` : ''}`,
           data: { url: `/rekrutmen/lamaran/${application.id}` },
+          ...(action === 'decline' ? { channels: ['email' as const] } : {}),
         },
         tx,
       );
     });
-    return { ok: true };
+    return { ok: true, status: result[action] };
   }
 
   /** Menutup loop rekrutmen → IKU: alumni mengonfirmasi, sistem tidak menulis karir diam-diam. */
@@ -194,9 +305,11 @@ export class ApplicationsService {
         meetsRequirements: true,
         createdAt: true,
         statusChangedAt: true,
+        // Nomor HP boleh terlihat: alumni sudah melamar ke perusahaan ini (dipakai tombol WhatsApp).
         alumni: {
           select: {
             name: true,
+            phone: true,
             graduationYear: true,
             gpa: true,
             headline: true,
@@ -331,7 +444,7 @@ export class ApplicationsService {
               ...(input.status === 'hired' ? { prompt: 'career', organizationName: job.company.name, position: job.title } : {}),
             },
             // Tabel notifikasi H: semua perubahan via email; interview & hired juga WA.
-            channels: input.status === 'interview' || input.status === 'hired' ? ['email', 'whatsapp'] : input.status === 'reviewed' ? [] : ['email'],
+            channels: input.status === 'reviewed' ? [] : ['email'],
           },
           tx,
         );

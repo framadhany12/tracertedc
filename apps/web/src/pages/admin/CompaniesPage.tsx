@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { IconButton, RowActions } from '../../components/IconButton';
 import { CompanyBadge } from '../../components/status';
-import { CreateAccountSection, CreateCompanyModal } from './CompanyCreateForms';
+import { CreateAccountSection, CreateCompanyModal, ResetMemberPassword } from './CompanyCreateForms';
 import { Button, cx, EmptyState, ErrorState, Field, Loading, Meta, Modal, Notice, PageHeader, pillClass, pillCountClass, SearchInput, TableWrap, Textarea } from '../../components/ui';
 import { get, openSigned, post } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/format';
@@ -155,6 +155,7 @@ function CompanyDetail({ company: c, onClose }: { company: AdminCompany | null; 
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<Action | null>(null);
   const [reason, setReason] = useState('');
+  const [resetting, setResetting] = useState<string | null>(null);
   const act = useMutation({
     mutationFn: (action: Action) => post(`/admin/companies/${c!.id}/${action}`, { reason: reason || undefined }),
     onSuccess: () => {
@@ -166,6 +167,7 @@ function CompanyDetail({ company: c, onClose }: { company: AdminCompany | null; 
   const close = () => {
     setPending(null);
     setReason('');
+    setResetting(null);
     act.reset();
     onClose();
   };
@@ -316,7 +318,7 @@ function CompanyDetail({ company: c, onClose }: { company: AdminCompany | null; 
             ) : (
             <TableWrap>
               <table className="data-table">
-                <thead><tr><th>Nama</th><th>Peran</th><th>Email</th><th>Telepon</th></tr></thead>
+                <thead><tr><th>Nama</th><th>Peran</th><th>Email</th><th>Telepon</th><th className="text-right">Aksi</th></tr></thead>
                 <tbody>
                   {c.members.map((m, i) => (
                     <tr key={i}>
@@ -331,12 +333,22 @@ function CompanyDetail({ company: c, onClose }: { company: AdminCompany | null; 
                         )}
                       </td>
                       <td>{m.user.phone ?? '—'}</td>
+                      <td className="text-right">
+                        <RowActions>
+                          <IconButton icon="key" label={`Reset sandi ${m.user.name}`} onClick={() => setResetting(m.userId)} />
+                        </RowActions>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </TableWrap>
             )}
+            {c.members.filter((m) => m.userId === resetting).map((m) => (
+              <div key={m.userId} className="mt-4">
+                <ResetMemberPassword companyId={c.id} member={{ userId: m.userId, name: m.user.name, email: m.user.email }} onDone={() => setResetting(null)} />
+              </div>
+            ))}
           </section>
 
           <section>

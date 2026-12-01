@@ -18,6 +18,10 @@ interface AuthState {
   startSession: (session: Session) => void;
   logout: () => Promise<void>;
   reload: () => Promise<void>;
+  /** "Login as" akun admin jurusan/prodi (super admin & admin universitas). */
+  impersonate: (userId: string) => Promise<void>;
+  /** Akhiri "login as" dan kembali ke akun asli. */
+  stopImpersonation: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -70,9 +74,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Dipanggil setelah aksi yang mengubah gate (submit tracer, ajukan verifikasi, aktifkan 2FA).
   const reload = useCallback(async () => setUser(await get<MeResponse>('/auth/me')), []);
 
+  // Ganti akun = muat ulang halaman penuh: cache data, koneksi realtime, dan filter milik akun sebelumnya ikut bersih.
+  // Cookie refresh sudah diganti server, jadi muatan ulang langsung masuk sebagai akun yang baru.
+  const switchTo = useCallback((s: Session) => {
+    startSession(s);
+    window.location.assign(homePathFor(s.user));
+  }, [startSession]);
+  const impersonate = useCallback(async (userId: string) => switchTo(await post<Session>(`/auth/impersonate/${userId}`)), [switchTo]);
+  const stopImpersonation = useCallback(async () => switchTo(await post<Session>('/auth/impersonation/stop')), [switchTo]);
+
   const value = useMemo(
-    () => ({ user, ready, login, loginTwoFactor, startSession, logout, reload }),
-    [user, ready, login, loginTwoFactor, startSession, logout, reload],
+    () => ({ user, ready, login, loginTwoFactor, startSession, logout, reload, impersonate, stopImpersonation }),
+    [user, ready, login, loginTwoFactor, startSession, logout, reload, impersonate, stopImpersonation],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

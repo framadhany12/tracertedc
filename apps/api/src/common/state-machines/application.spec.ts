@@ -20,7 +20,9 @@ describe('application state machine', () => {
   });
 
   it('reserves withdrawn for alumni', () => {
-    expect(canTransition('interview', 'withdrawn', 'alumni')).toBe(true);
+    expect(canTransition('reviewed', 'withdrawn', 'alumni')).toBe(true);
+    // Sudah dijadwalkan wawancara: tidak bisa ditarik.
+    expect(canTransition('interview', 'withdrawn', 'alumni')).toBe(false);
     expect(canTransition('interview', 'withdrawn', 'employer')).toBe(false);
     expect(canTransition('applied', 'reviewed', 'alumni')).toBe(false);
   });

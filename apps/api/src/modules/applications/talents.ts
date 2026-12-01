@@ -43,7 +43,11 @@ export class TalentsService {
     private readonly applications: ApplicationsService,
   ) {}
 
-  /** Hanya alumni yang memilih terlihat dan sudah menyelesaikan tracer. Kontak tidak pernah ikut (UU PDP). */
+  /**
+   * Hanya alumni yang memilih terlihat dan sudah menyelesaikan tracer.
+   * Nomor HP hanya ikut bila kontak sudah terbuka untuk perusahaan ini (UU PDP): alumni pernah melamar
+   * lowongan perusahaan ini (tidak ditarik) atau menerima undangannya. Selain itu phone = null.
+   */
   async search(companyId: bigint, q: TalentQuery) {
     const where: Prisma.AlumniWhereInput = {
       deletedAt: null,
@@ -72,6 +76,7 @@ export class TalentsService {
           province: true,
           city: true,
           openToWork: true,
+          phone: true,
           studyProgram: { select: { name: true, level: true } },
           skills: { select: { skill: { select: { id: true, name: true } } } },
           certifications: { select: { name: true, issuer: true, category: true, role: true }, orderBy: [{ category: 'asc' }, { issuedAt: 'desc' }] },
@@ -82,7 +87,22 @@ export class TalentsService {
       }),
       this.prisma.jobInvitation.findMany({ where: { jobPosting: { companyId } }, select: { alumniId: true, jobPostingId: true, status: true } }),
     ]);
-    return rows.map((r) => ({ ...r, invitations: invited.filter((i) => i.alumniId === r.id) }));
+    const applications = await this.prisma.jobApplication.findMany({
+      where: { alumniId: { in: rows.map((r) => r.id) }, jobPosting: { companyId } },
+      select: { alumniId: true, jobPostingId: true, status: true },
+    });
+    const applied = applications.filter((a) => a.status !== 'withdrawn');
+    const unlocked = new Set([...applied.map((a) => a.alumniId), ...invited.filter((i) => i.status === 'accepted').map((i) => i.alumniId)].map(String));
+    return rows.map(({ phone, ...r }) => {
+      const contactUnlocked = unlocked.has(r.id.toString());
+      return {
+        ...r,
+        phone: contactUnlocked ? phone : null,
+        contactUnlocked,
+        invitations: invited.filter((i) => i.alumniId === r.id),
+        applications: applications.filter((a) => a.alumniId === r.id).map(({ jobPostingId, status }) => ({ jobPostingId, status })),
+      };
+    });
   }
 
   async invite(companyId: bigint, userId: bigint, alumniId: bigint, dto: InviteDto) {
@@ -94,10 +114,19 @@ export class TalentsService {
     if (!job) throw new AppException('JOB_CLOSED', 'Pilih lowongan perusahaan Anda yang sedang tayang.', HttpStatus.UNPROCESSABLE_ENTITY);
     const alumni = await this.prisma.alumni.findFirst({ where: { id: alumniId, talentVisible: true, deletedAt: null } });
     if (!alumni) throw notFound('Talenta');
-    if (await this.prisma.jobApplication.findUnique({ where: { jobPostingId_alumniId: { jobPostingId: job.id, alumniId } } })) {
+    // Lamaran yang ditarik alumni tidak menghalangi undangan: perusahaan tetap boleh mengajak melamar lagi.
+    const application = await this.prisma.jobApplication.findUnique({ where: { jobPostingId_alumniId: { jobPostingId: job.id, alumniId } } });
+    if (application && application.status !== 'withdrawn') {
       throw new AppException('ALREADY_APPLIED', 'Alumni ini sudah melamar lowongan tersebut.', HttpStatus.CONFLICT);
     }
-    const invitation = await this.prisma.jobInvitation.create({ data: { jobPostingId: job.id, alumniId, invitedById: userId, message: dto.message } });
+    const previous = await this.prisma.jobInvitation.findUnique({ where: { jobPostingId_alumniId: { jobPostingId: job.id, alumniId } } });
+    if (previous && previous.status === 'sent') throw new AppException('CONFLICT', 'Undangan untuk lowongan ini masih menunggu jawaban alumni.', HttpStatus.CONFLICT);
+    if (previous && !application) throw new AppException('CONFLICT', 'Alumni ini sudah pernah diundang ke lowongan tersebut.', HttpStatus.CONFLICT);
+    // Undangan lama (satu per lowongan) dipakai ulang setelah alumni menarik lamarannya.
+    const data = { invitedById: userId, message: dto.message ?? null, status: 'sent' as const, respondedAt: null, createdAt: new Date() };
+    const invitation = previous
+      ? await this.prisma.jobInvitation.update({ where: { id: previous.id }, data })
+      : await this.prisma.jobInvitation.create({ data: { jobPostingId: job.id, alumniId, invitedById: userId, message: dto.message } });
     if (alumni.userId) {
       await this.notifications.notify([alumni.userId], {
         type: 'invitation.new',

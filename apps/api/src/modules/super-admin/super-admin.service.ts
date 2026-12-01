@@ -5,6 +5,7 @@ import type { AdminScopeLevel, Channel, StudyProgramLevel } from '@prisma/client
 import { AppException, notFound } from '../../common/app-exception';
 import type { AuthUser, RequestMeta } from '../../common/decorators';
 import { ActiveAccountGuard } from '../../common/guards/active-account.guard';
+import { normalizeSkillName } from '../../common/skills';
 import { randomToken, sha256 } from '../../infra/crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -155,7 +156,8 @@ export class SuperAdminService {
   }
 
   saveSkill(id: bigint | null, name: string) {
-    return id ? this.prisma.skill.update({ where: { id }, data: { name } }) : this.prisma.skill.create({ data: { name } });
+    const upper = normalizeSkillName(name);
+    return id ? this.prisma.skill.update({ where: { id }, data: { name: upper } }) : this.prisma.skill.create({ data: { name: upper } });
   }
 
   async removeSkill(id: bigint) {
@@ -410,11 +412,13 @@ export class SuperAdminService {
     return row;
   }
 
+  /** Hanya template email; pengiriman WhatsApp sudah dihapus. */
   templates() {
-    return this.prisma.messageTemplate.findMany({ orderBy: [{ code: 'asc' }, { channel: 'asc' }] });
+    return this.prisma.messageTemplate.findMany({ where: { channel: 'email' }, orderBy: [{ code: 'asc' }, { channel: 'asc' }] });
   }
 
   saveTemplate(code: string, channel: Channel, data: { subject?: string | null; body: string; isActive: boolean }) {
+    if (channel !== 'email') throw bad('Hanya template email yang bisa diubah.');
     return this.prisma.messageTemplate.upsert({ where: { code_channel: { code, channel } }, create: { code, channel, ...data }, update: data });
   }
 

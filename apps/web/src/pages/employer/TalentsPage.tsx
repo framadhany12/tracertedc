@@ -3,9 +3,12 @@ import { useState } from 'react';
 import { IconButton, RowActions } from '../../components/IconButton';
 import { CompanyLocked } from '../../components/status';
 import { Badge, Button, Checkbox, EmptyState, ErrorState, Field, Input, Loading, Meta, Modal, Notice, PageHeader, Select, TableWrap, Textarea } from '../../components/ui';
+import { RegionFields } from '../../components/RegionFields';
 import { ApiError, get, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { activityLabel } from '../../lib/labels';
+import { WhatsappAction } from '../../components/WhatsappAction';
+import { relatedProgramIds, suggestSkills } from '../../lib/skills';
 import type { EmployerJob, Skill, StudyProgramRef } from '../../lib/types';
 
 interface Talent {
@@ -22,6 +25,25 @@ interface Talent {
   certifications: { name: string; issuer: string | null; category: string; role: string | null }[];
   careerEntries: { activityType: string; position: string | null; organizationName: string | null }[];
   invitations: { jobPostingId: string; status: string }[];
+  /** Lamaran alumni ke lowongan perusahaan ini (termasuk yang ditarik). */
+  applications: { jobPostingId: string; status: string }[];
+  /** Terisi hanya bila alumni sudah melamar ke perusahaan ini atau menerima undangannya. */
+  phone: string | null;
+  contactUnlocked: boolean;
+}
+
+/**
+ * Lowongan yang masih bisa dipakai mengundang alumni ini: belum ada lamaran aktif, dan belum pernah diundang
+ * kecuali alumni sudah menarik lamarannya (perusahaan tetap boleh mengajak melamar lagi).
+ */
+function inviteableJobs(t: Talent, jobs: EmployerJob[]) {
+  return jobs.filter((j) => {
+    const app = t.applications.find((a) => a.jobPostingId === j.id);
+    if (app && app.status !== 'withdrawn') return false;
+    const inv = t.invitations.find((i) => i.jobPostingId === j.id);
+    if (!inv) return true;
+    return app?.status === 'withdrawn' && inv.status !== 'sent';
+  });
 }
 
 const achievementLabel: Record<string, string> = { sertifikasi: 'Sertifikasi', pelatihan: 'Pelatihan', seminar: 'Seminar', organisasi: 'Organisasi' };
@@ -31,6 +53,7 @@ export function TalentsPage() {
   const { user } = useAuth();
   const [filters, setFilters] = useState(empty);
   const [applied, setApplied] = useState(empty);
+  const [skillQuery, setSkillQuery] = useState('');
   const [viewing, setViewing] = useState<Talent | null>(null);
   const [inviting, setInviting] = useState<Talent | null>(null);
   const programs = useQuery({ queryKey: ['study-programs'], queryFn: () => get<StudyProgramRef[]>('/master/study-programs') });
@@ -50,7 +73,7 @@ export function TalentsPage() {
   return (
     <>
       <PageHeader eyebrow="Rekrutmen" title="Cari talenta">
-        Hanya alumni yang mengizinkan profilnya ditemukan dan sudah menyelesaikan tracer study. Email dan nomor HP tetap tersembunyi sampai alumni menerima undangan atau melamar.
+        Hanya alumni yang mengizinkan profilnya ditemukan dan sudah menyelesaikan tracer study. Email dan nomor HP tetap tersembunyi sampai alumni menerima undangan atau melamar; setelah itu tombol WhatsApp bisa dipakai.
       </PageHeader>
 
       <form
@@ -71,15 +94,26 @@ export function TalentsPage() {
         <Field label="Lulus dari tahun">{(p) => <Input {...p} type="number" inputMode="numeric" value={filters.graduationYearFrom} onChange={set('graduationYearFrom')} />}</Field>
         <Field label="Sampai tahun">{(p) => <Input {...p} type="number" inputMode="numeric" value={filters.graduationYearTo} onChange={set('graduationYearTo')} />}</Field>
         <Field label="IPK minimum">{(p) => <Input {...p} type="number" step="0.01" min="0" max="4" value={filters.minGpa} onChange={set('minGpa')} />}</Field>
-        <Field label="Provinsi">{(p) => <Input {...p} value={filters.province} onChange={set('province')} />}</Field>
+        <RegionFields withCity={false} anyProvinceLabel="Semua provinsi" province={filters.province} onChange={(r) => setFilters((f) => ({ ...f, province: r.province }))} />
         <Field label="Sertifikasi & pengalaman">{(p) => <Input {...p} value={filters.certification} onChange={set('certification')} placeholder="Sertifikasi, pelatihan, atau organisasi" />}</Field>
         <div className="flex items-end sm:col-span-2">
           <Checkbox label="Hanya yang terbuka untuk tawaran kerja" checked={filters.openToWork} onChange={(e) => setFilters((f) => ({ ...f, openToWork: e.target.checked }))} />
         </div>
         <fieldset className="sm:col-span-2 lg:col-span-4">
           <legend className="text-body-sm font-medium text-ink">Keahlian (semua harus dimiliki)</legend>
+          <p className="mt-1 text-caption text-steel">
+            {filters.studyProgramId ? 'Menampilkan keahlian di jurusan prodi terpilih. ' : ''}Ketik untuk mencari keahlian umum atau lintas jurusan.
+          </p>
+          <div className="mt-2 max-w-sm">
+            <label htmlFor="cari-keahlian-talenta" className="sr-only">Cari keahlian</label>
+            <Input id="cari-keahlian-talenta" value={skillQuery} placeholder="Cari keahlian, mis. AUTOCAD" onChange={(e) => setSkillQuery(e.target.value.toLocaleUpperCase('id-ID'))} />
+          </div>
           <div className="mt-2 flex flex-wrap gap-2">
-            {skills.data?.map((s) => {
+            {[
+              // Keahlian terpilih tetap tampil walau di luar saringan.
+              ...(skills.data ?? []).filter((s) => filters.skillIds.includes(s.id)),
+              ...suggestSkills(skills.data ?? [], relatedProgramIds(programs.data ?? [], filters.studyProgramId ? [filters.studyProgramId] : []), skillQuery).filter((s) => !filters.skillIds.includes(s.id)),
+            ].map((s) => {
               const on = filters.skillIds.includes(s.id);
               return (
                 <button
@@ -126,8 +160,8 @@ export function TalentsPage() {
               </thead>
               <tbody>
                 {talents.data.map((t) => {
-                  const invitedJobs = new Set(t.invitations.map((i) => i.jobPostingId));
-                  const available = openJobs.filter((j) => !invitedJobs.has(j.id));
+                  const available = inviteableJobs(t, openJobs);
+                  const withdrew = t.applications.some((a) => a.status === 'withdrawn');
                   return (
                     <tr key={t.id}>
                       <th scope="row" className="font-normal">
@@ -149,15 +183,22 @@ export function TalentsPage() {
                         <div className="flex flex-wrap gap-1">
                           {t.openToWork && <Badge tone="success">Terbuka</Badge>}
                           {t.invitations.length > 0 && <Badge tone="info">Diundang</Badge>}
-                          {!t.openToWork && !t.invitations.length && <span className="text-steel">—</span>}
+                          {withdrew && <Badge tone="warn">Menarik lamaran</Badge>}
+                          {!t.openToWork && !t.invitations.length && !withdrew && <span className="text-steel">—</span>}
                         </div>
                       </td>
                       <td className="text-right">
                         <RowActions>
+                          <WhatsappAction
+                            name={t.name}
+                            phone={t.phone}
+                            message={`Halo ${t.name}, kami menemukan profil Anda di portal karier alumni dan ingin berdiskusi tentang peluang kerja.`}
+                            unavailableLabel={t.contactUnlocked ? undefined : 'Nomor WhatsApp terbuka setelah alumni melamar atau menerima undangan Anda'}
+                          />
                           <IconButton icon="eye" label="Lihat profil" onClick={() => setViewing(t)} />
                           <IconButton
                             icon="send"
-                            label={available.length ? 'Undang ke lowongan' : openJobs.length ? 'Sudah diundang ke semua lowongan tayang' : 'Tayangkan lowongan dulu untuk mengundang'}
+                            label={available.length ? 'Undang ke lowongan' : openJobs.length ? 'Sudah diundang atau melamar di semua lowongan tayang' : 'Tayangkan lowongan dulu untuk mengundang'}
                             tone="primary"
                             disabled={!available.length}
                             onClick={() => setInviting(t)}
@@ -174,7 +215,7 @@ export function TalentsPage() {
         </>
       )}
 
-      <TalentProfile talent={viewing} onClose={() => setViewing(null)} onInvite={(t) => { setViewing(null); setInviting(t); }} canInvite={openJobs.length > 0} />
+      <TalentProfile talent={viewing} onClose={() => setViewing(null)} onInvite={(t) => { setViewing(null); setInviting(t); }} canInvite={!!viewing && inviteableJobs(viewing, openJobs).length > 0} />
       <InviteModal talent={inviting} jobs={openJobs} onClose={() => setInviting(null)} />
     </>
   );
@@ -251,8 +292,8 @@ function InviteModal({ talent: t, jobs, onClose }: { talent: Talent | null; jobs
     invite.reset();
     onClose();
   };
-  const invited = new Set(t?.invitations.map((i) => i.jobPostingId) ?? []);
-  const available = jobs.filter((j) => !invited.has(j.id));
+  const available = t ? inviteableJobs(t, jobs) : [];
+  const withdrawnHere = new Set(t?.applications.filter((a) => a.status === 'withdrawn').map((a) => a.jobPostingId) ?? []);
   return (
     <Modal
       open={!!t}
@@ -276,12 +317,15 @@ function InviteModal({ talent: t, jobs, onClose }: { talent: Talent | null; jobs
         <Field label="Lowongan" required>
           {(p) => (
             <Select {...p} value={jobId} onChange={(e) => setJobId(e.target.value)}>
-              <option value="">{available.length ? 'Pilih lowongan' : 'Sudah diundang ke semua lowongan tayang'}</option>
-              {available.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
+              <option value="">{available.length ? 'Pilih lowongan' : 'Sudah diundang atau melamar di semua lowongan tayang'}</option>
+              {available.map((j) => <option key={j.id} value={j.id}>{j.title}{withdrawnHere.has(j.id) ? ' (pernah menarik lamaran)' : ''}</option>)}
             </Select>
           )}
         </Field>
         <Field label="Pesan untuk alumni">{(p) => <Textarea {...p} rows={4} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={2000} />}</Field>
+        {withdrawnHere.has(jobId) && (
+          <Notice tone="info">Alumni ini pernah menarik lamarannya untuk lowongan ini. Jika menerima undangan, lamarannya aktif kembali dan seleksi dimulai dari awal.</Notice>
+        )}
         {invite.error && <Notice tone="error">{(invite.error as Error).message}</Notice>}
         <button type="submit" hidden />
       </form>

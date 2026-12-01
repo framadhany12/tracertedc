@@ -30,6 +30,7 @@ import { QuestionnairesModule } from './modules/questionnaires/questionnaires.mo
 import { DocumentsModule } from './modules/documents/documents.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { ExportsModule } from './modules/exports/exports.module';
+import { FinalReportModule } from './modules/final-report/final-report.module';
 import { SuperAdminModule } from './modules/super-admin/super-admin.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { PrivacyModule } from './modules/privacy/privacy.module';
@@ -70,6 +71,7 @@ import { StatsModule } from './modules/stats/stats.module';
     DocumentsModule,
     ChatModule,
     ExportsModule,
+    FinalReportModule,
     SuperAdminModule,
     ReportsModule,
     PrivacyModule,

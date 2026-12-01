@@ -129,11 +129,11 @@ export function IconLink({ to, icon, label, tone = 'neutral', className }: { to:
 }
 
 /** Tautan ikon ke halaman di tab baru (mis. halaman publik Loker/Seminar). */
-export function IconAnchor({ href, icon, label, className }: { href: string; icon: IconName; label: string; className?: string }) {
+export function IconAnchor({ href, icon, label, tone = 'neutral', className }: { href: string; icon: IconName; label: string; tone?: Tone; className?: string }) {
   const { handlers, tip } = useTooltip<HTMLAnchorElement>(`${label} (tab baru)`);
   return (
     <>
-      <a href={href} target="_blank" rel="noopener noreferrer" {...handlers} className={cx(baseClass, toneClass.neutral, className)}>
+      <a href={href} target="_blank" rel="noopener noreferrer" {...handlers} className={cx(baseClass, toneClass[tone], className)}>
         <Icon name={icon} className="h-[18px] w-[18px]" />
       </a>
       {tip}

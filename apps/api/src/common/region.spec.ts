@@ -1,4 +1,4 @@
-import { cleanProvinceName, provinceKey, regionLevelOf } from './region';
+import { cleanProvinceName, provinceKey, regionCodeIndex, regionLevelOf } from './region';
 
 describe('nama provinsi master wilayah vs UMP', () => {
   it('nama Kemdiktisaintek dan isian UMP menghasilkan kunci yang sama', () => {
@@ -18,5 +18,26 @@ describe('nama provinsi master wilayah vs UMP', () => {
     expect(regionLevelOf({ region: 'regency' })).toBe('regency');
     expect(regionLevelOf({ min: 0 })).toBeNull();
     expect(regionLevelOf(null)).toBeNull();
+  });
+});
+
+describe('regionCodeIndex: kode wilayah dari nama isian', () => {
+  const idx = regionCodeIndex(
+    [{ code: '020000', name: 'Prov. Jawa Barat' }, { code: '010000', name: 'Prov. D.K.I. Jakarta' }],
+    [
+      { code: '020500', provinceCode: '020000', name: 'Kab. Bandung' },
+      { code: '026000', provinceCode: '020000', name: 'Kota Bandung' },
+    ],
+  );
+  it('provinsi dicocokkan tanpa awalan dan titik', () => {
+    expect(idx.provinceCode('Jawa Barat')).toBe('020000');
+    expect(idx.provinceCode('DKI Jakarta')).toBe('010000');
+    expect(idx.provinceCode('Atlantis')).toBeNull();
+  });
+  it('kab/kota dicari di dalam provinsinya; Kab. = Kabupaten', () => {
+    expect(idx.regencyCode('Jawa Barat', 'Kabupaten Bandung')).toBe('020500');
+    expect(idx.regencyCode('Jawa Barat', 'Kota Bandung')).toBe('026000');
+    expect(idx.regencyCode('DKI Jakarta', 'Kota Bandung')).toBeNull();
+    expect(idx.regencyCode(null, 'Kota Bandung')).toBeNull();
   });
 });

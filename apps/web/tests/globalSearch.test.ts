@@ -40,8 +40,8 @@ test('sourcesFor perusahaan: hanya yang sudah approved', () => {
   assert.deepEqual(sourcesFor({ role: 'employer', companyStatus: null }), []);
 });
 
-test('sourcesFor admin: perusahaan hanya untuk cakupan universitas', () => {
-  assert.deepEqual(sourcesFor({ role: 'admin_tracer', adminScope: 'jurusan' }), ['alumni']);
+test('sourcesFor admin: alumni & perusahaan hanya untuk cakupan universitas', () => {
+  assert.deepEqual(sourcesFor({ role: 'admin_tracer', adminScope: 'terbatas' }), []);
   assert.deepEqual(sourcesFor({ role: 'admin_tracer', adminScope: 'universitas' }), ['alumni', 'companies']);
   assert.deepEqual(sourcesFor({ role: 'super_admin', adminScope: 'universitas' }), ['alumni', 'companies']);
 });

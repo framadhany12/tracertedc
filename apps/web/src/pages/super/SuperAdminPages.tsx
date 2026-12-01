@@ -794,7 +794,7 @@ function SettingsTab() {
 
 function TemplatesTab() {
   const queryClient = useQueryClient();
-  const list = useQuery({ queryKey: ['templates'], queryFn: () => get<{ id: string; code: string; channel: 'email' | 'whatsapp'; subject: string | null; body: string; isActive: boolean }[]>('/super-admin/message-templates') });
+  const list = useQuery({ queryKey: ['templates'], queryFn: () => get<{ id: string; code: string; channel: 'email'; subject: string | null; body: string; isActive: boolean }[]>('/super-admin/message-templates') });
   const [edit, setEdit] = useState<{ code: string; channel: string; subject: string; body: string; isActive: boolean } | null>(null);
   const save = useMutation({ mutationFn: () => put(`/super-admin/message-templates/${edit!.code}/${edit!.channel}`, { subject: edit!.subject || undefined, body: edit!.body, isActive: edit!.isActive }), onSuccess: () => { setEdit(null); queryClient.invalidateQueries({ queryKey: ['templates'] }); } });
   return (
@@ -805,7 +805,7 @@ function TemplatesTab() {
           <li key={t.id} className="flex flex-col rounded-xl border border-hairline bg-panel p-4">
             <div className="flex flex-wrap items-center gap-2">
               <Mono>{t.code}</Mono>
-              <Badge tone="info">{t.channel === 'email' ? 'Email' : 'WhatsApp'}</Badge>
+              <Badge tone="info">Email</Badge>
               {!t.isActive && <Badge>Nonaktif</Badge>}
             </div>
             {t.subject && <p className="mt-2 text-body-sm font-medium text-ink">{t.subject}</p>}
@@ -817,7 +817,7 @@ function TemplatesTab() {
       <Modal
         open={!!edit}
         onClose={() => setEdit(null)}
-        title={edit ? `Template ${edit.code} · ${edit.channel === 'email' ? 'Email' : 'WhatsApp'}` : 'Template'}
+        title={edit ? `Template ${edit.code} · Email` : 'Template'}
         size="lg"
         footer={
           <>

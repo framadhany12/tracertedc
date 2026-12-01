@@ -71,7 +71,7 @@ export class AuthService {
     if (user.status === 'pending_activation') {
       throw new AppException(
         'ACCOUNT_NOT_ACTIVE',
-        'Akun belum diaktifkan. Buka tautan aktivasi yang dikirim kampus ke email atau WhatsApp Anda.',
+        'Akun belum diaktifkan. Buka tautan aktivasi yang dikirim kampus ke email Anda, atau hubungi admin tracer.',
         HttpStatus.FORBIDDEN,
       );
     }
@@ -113,15 +113,16 @@ export class AuthService {
     return this.startSession(user, meta);
   }
 
-  async startSession(user: Pick<User, 'id' | 'role'>, meta: RequestMeta) {
-    const tokens = await this.issue(user, randomUUID(), meta);
-    return { twoFactorRequired: false as const, tokens, me: await this.me(user.id) };
+  /** `impersonation`: sesi "login as" (penanda di token + batas waktu tetap). */
+  async startSession(user: Pick<User, 'id' | 'role'>, meta: RequestMeta, impersonation?: { impersonatorId: bigint; expiresAt: Date }) {
+    const tokens = await this.issue(user, randomUUID(), meta, impersonation);
+    return { twoFactorRequired: false as const, tokens, me: await this.me(user.id, impersonation?.impersonatorId) };
   }
 
-  private async issue(user: Pick<User, 'id' | 'role'>, familyId: string, meta: RequestMeta): Promise<IssuedTokens> {
+  private async issue(user: Pick<User, 'id' | 'role'>, familyId: string, meta: RequestMeta, impersonation?: { impersonatorId: bigint; expiresAt: Date }): Promise<IssuedTokens> {
     const ttlDays = Number(this.config.get('REFRESH_TOKEN_TTL_DAYS', 7));
     const refreshToken = randomBytes(64).toString('hex');
-    const refreshExpiresAt = new Date(Date.now() + ttlDays * 86_400_000);
+    const refreshExpiresAt = impersonation?.expiresAt ?? new Date(Date.now() + ttlDays * 86_400_000);
     await this.prisma.refreshToken.create({
       data: {
         userId: user.id,
@@ -130,9 +131,10 @@ export class AuthService {
         expiresAt: refreshExpiresAt,
         ipAddress: meta.ip,
         userAgent: meta.userAgent,
+        impersonatorId: impersonation?.impersonatorId ?? null,
       },
     });
-    const accessToken = this.jwt.sign({ sub: user.id.toString(), role: user.role });
+    const accessToken = this.jwt.sign({ sub: user.id.toString(), role: user.role, ...(impersonation ? { imp: impersonation.impersonatorId.toString() } : {}) });
     return { accessToken, refreshToken, refreshExpiresAt };
   }
 
@@ -152,14 +154,21 @@ export class AuthService {
     if (row.expiresAt < new Date() || row.user.status !== 'active' || row.user.deletedAt) {
       throw new UnauthorizedException();
     }
+    // Sesi "login as" hanya berlanjut selama akun aslinya masih aktif; batas waktunya tidak diperpanjang.
+    let impersonation: { impersonatorId: bigint; expiresAt: Date } | undefined;
+    if (row.impersonatorId) {
+      const original = await this.prisma.user.findFirst({ where: { id: row.impersonatorId, deletedAt: null, status: 'active' }, select: { id: true } });
+      if (!original) throw new UnauthorizedException();
+      impersonation = { impersonatorId: row.impersonatorId, expiresAt: row.expiresAt };
+    }
 
-    const tokens = await this.issue(row.user, row.familyId, meta);
+    const tokens = await this.issue(row.user, row.familyId, meta, impersonation);
     const replacement = await this.prisma.refreshToken.findUniqueOrThrow({ where: { tokenHash: sha256(tokens.refreshToken) } });
     await this.prisma.refreshToken.update({
       where: { id: row.id },
       data: { revokedAt: new Date(), replacedBy: replacement.id },
     });
-    return { tokens, me: await this.me(row.userId) };
+    return { tokens, me: await this.me(row.userId, row.impersonatorId ?? undefined) };
   }
 
   async logout(refreshToken: string | undefined) {
@@ -174,7 +183,8 @@ export class AuthService {
     return this.prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
   }
 
-  async me(userId: bigint): Promise<MeResponse> {
+  async me(userId: bigint, impersonatorId?: bigint): Promise<MeResponse> {
+    const impersonator = impersonatorId ? await this.prisma.user.findUnique({ where: { id: impersonatorId }, select: { id: true, name: true } }) : null;
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       include: { companyMembership: { include: { company: { select: { status: true, rejectionReason: true } } } } },
@@ -199,6 +209,7 @@ export class AuthService {
         user.role === 'super_admin' || user.role === 'admin_tracer'
           ? (await isUniversityScope(this.prisma, { id: user.id, role: user.role, name: user.name })) ? 'universitas' : 'terbatas'
           : null,
+      impersonatedBy: impersonator ? { id: impersonator.id.toString(), name: impersonator.name } : null,
     };
   }
 }

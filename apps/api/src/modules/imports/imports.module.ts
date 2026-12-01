@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Module, Param, Post, Query, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Module, Param, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Transform } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
 import type { Response } from 'express';
 import { AuthUser, CurrentUser, ReqMeta, RequestMeta, Roles } from '../../common/decorators';
+import { UniversityScopeGuard } from '../../common/guards/university-scope.guard';
 import { ParseBigIntPipe } from '../../common/ids';
 import { AccountsService } from '../auth/accounts.service';
 import { ImportsService } from './imports.service';
@@ -22,9 +23,9 @@ class AlumniQuery {
   @IsOptional() @Transform(({ value }) => Number(value)) @IsInt() @Min(1) page?: number;
 }
 
+/** Tautan aktivasi dikirim lewat email saja. */
 class AccountsDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(2000) @Transform(toBigIntArray) alumniIds: bigint[];
-  @IsArray() @ArrayMinSize(1) @IsEnum(['email', 'whatsapp'], { each: true }) channels: ('email' | 'whatsapp')[];
 }
 
 class AlumniIdsDto {
@@ -43,6 +44,7 @@ function sendXlsx(res: Response, name: string, buffer: Buffer) {
 
 @Controller('admin')
 @Roles('admin_tracer', 'super_admin')
+@UseGuards(UniversityScopeGuard)
 export class AdminAlumniController {
   constructor(
     private readonly imports: ImportsService,
@@ -92,12 +94,12 @@ export class AdminAlumniController {
 
   @Post('accounts/generate')
   generate(@CurrentUser() user: AuthUser, @Body() dto: AccountsDto, @ReqMeta() meta: RequestMeta) {
-    return this.accounts.generate(user, dto.alumniIds, dto.channels, meta);
+    return this.accounts.generate(user, dto.alumniIds, meta);
   }
 
   @Post('accounts/resend')
   resend(@CurrentUser() user: AuthUser, @Body() dto: AccountsDto, @ReqMeta() meta: RequestMeta) {
-    return this.accounts.resend(user, dto.alumniIds, dto.channels, meta);
+    return this.accounts.resend(user, dto.alumniIds, meta);
   }
 
   @Post('alumni/delete')

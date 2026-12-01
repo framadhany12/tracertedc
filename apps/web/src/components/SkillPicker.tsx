@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { KeyboardEvent, useId, useMemo, useState } from 'react';
 import { post } from '../lib/api';
-import type { Skill } from '../lib/types';
+import { relatedProgramIds, suggestSkills } from '../lib/skills';
+import type { Skill, StudyProgramRef } from '../lib/types';
 import { Button, cx, Input, Notice } from './ui';
 
 const SUGGESTION_LIMIT = 24;
@@ -17,6 +18,8 @@ export function SkillPicker({
   onChange,
   createPath,
   disabled,
+  programs = [],
+  contextProgramIds = [],
 }: {
   options: Skill[];
   selected: string[];
@@ -24,6 +27,10 @@ export function SkillPicker({
   /** Endpoint pembuat keahlian baru, mis. /employer/jobs/skills. */
   createPath: string;
   disabled?: boolean;
+  /** Master prodi (dengan departmentId) untuk menentukan prodi sejurusan. */
+  programs?: StudyProgramRef[];
+  /** Prodi konteks, mis. prodi target loker. Kosong = tampilkan semua keahlian. */
+  contextProgramIds?: string[];
 }) {
   const queryClient = useQueryClient();
   const inputId = useId();
@@ -33,8 +40,9 @@ export function SkillPicker({
   const query = norm(text).toLowerCase();
   const exact = query ? options.find((s) => s.name.toLowerCase() === query) : undefined;
 
-  const available = options.filter((s) => !selected.includes(s.id));
-  const matches = query ? available.filter((s) => s.name.toLowerCase().includes(query)) : available;
+  const related = relatedProgramIds(programs, contextProgramIds);
+  // Tanpa kata kunci: keahlian sejurusan saja. Saat mengetik: semua keahlian (umum / lintas jurusan) ikut dicari.
+  const matches = suggestSkills(options, related, query).filter((s) => !selected.includes(s.id));
   const shown = showAll || query ? matches : matches.slice(0, SUGGESTION_LIMIT);
 
   const select = (id: string) => {
@@ -72,7 +80,11 @@ export function SkillPicker({
   return (
     <fieldset disabled={disabled}>
       <legend className="text-body-sm font-medium text-ink">Keahlian</legend>
-      <p className="mt-1 text-caption text-steel">Pilih dari daftar, atau ketik keahlian yang Anda butuhkan lalu tekan Enter.</p>
+      <p className="mt-1 text-caption text-steel">
+        {related
+          ? 'Daftar menampilkan keahlian di jurusan prodi target. Ketik untuk mencari keahlian umum atau lintas jurusan, atau tambah keahlian baru lalu tekan Enter.'
+          : 'Pilih dari daftar, atau ketik keahlian yang Anda butuhkan lalu tekan Enter.'}
+      </p>
 
       {selected.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-2" aria-label="Keahlian terpilih">
@@ -99,9 +111,10 @@ export function SkillPicker({
           className="sm:flex-1"
           value={text}
           maxLength={60}
-          placeholder="Cari atau tambah, mis. AutoCAD, PLC Siemens, Las MIG"
+          placeholder="Cari atau tambah, mis. AUTOCAD, PLC SIEMENS, LAS MIG"
           onChange={(e) => {
-            setText(e.target.value);
+            // Nama keahlian disimpan huruf besar; tampilkan sejak diketik.
+            setText(e.target.value.toLocaleUpperCase('id-ID'));
             create.reset();
           }}
           onKeyDown={onKeyDown}

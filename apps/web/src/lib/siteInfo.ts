@@ -16,8 +16,4 @@ export const useCampusContacts = (enabled = true) =>
   useQuery({ queryKey: ['site-contacts'], queryFn: () => get<ContactPerson[]>('/site/contacts'), staleTime: 10 * 60_000, enabled });
 
 /** Nomor 08xx / 62xx → tautan wa.me. */
-export function whatsappLink(phone: string) {
-  const digits = phone.replace(/\D/g, '');
-  const intl = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
-  return `https://wa.me/${intl}`;
-}
+export { whatsappLink } from './whatsapp';

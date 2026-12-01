@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { MoneyInput } from '../../components/MoneyInput';
 import { SkillPicker } from '../../components/SkillPicker';
 import { Button, Card, Checkbox, ErrorState, Field, Input, Loading, Notice, PageHeader, Select, Textarea } from '../../components/ui';
+import { RegionFields } from '../../components/RegionFields';
 import { get, post, put } from '../../lib/api';
 import { isoDate } from '../../lib/format';
 import { employmentTypeLabel, workModeLabel } from '../../lib/labels';
@@ -188,8 +189,7 @@ export function JobFormPage({ admin = false }: { admin?: boolean }) {
               </Select>
             )}
           </Field>
-          <Field label="Kota">{(p) => <Input {...p} value={form.city} onChange={set('city')} />}</Field>
-          <Field label="Provinsi">{(p) => <Input {...p} value={form.province} onChange={set('province')} />}</Field>
+          <RegionFields province={form.province} city={form.city} onChange={(r) => setForm((f) => ({ ...f, ...r }))} />
           <Field label="Gaji minimum per bulan">{(p) => <MoneyInput {...p} placeholder="5.000.000" value={form.salaryMin} onValueChange={(v) => setForm((f) => ({ ...f, salaryMin: v }))} />}</Field>
           <Field label="Gaji maksimum per bulan">{(p) => <MoneyInput {...p} placeholder="8.000.000" value={form.salaryMax} onValueChange={(v) => setForm((f) => ({ ...f, salaryMax: v }))} />}</Field>
         </div>
@@ -226,6 +226,8 @@ export function JobFormPage({ admin = false }: { admin?: boolean }) {
             selected={form.skillIds}
             onChange={(ids) => setForm((f) => ({ ...f, skillIds: ids }))}
             createPath={`${base}/skills`}
+            programs={programs.data}
+            contextProgramIds={form.allStudyPrograms ? [] : form.studyProgramIds}
           />
         </Card>
 

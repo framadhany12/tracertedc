@@ -6,6 +6,7 @@ import { AchievementList } from '../../components/AchievementList';
 import { ApplicationBadge } from '../../components/status';
 import { Badge, Button, ButtonLink, Card, ErrorState, Field, Input, Loading, Meta, Mono, Notice, PageHeader, Select, Textarea } from '../../components/ui';
 import { get, openSigned, post } from '../../lib/api';
+import { waNumber, whatsappLink } from '../../lib/whatsapp';
 import { formatDate, formatDateTime } from '../../lib/format';
 import { activityLabel, applicationStatusLabel } from '../../lib/labels';
 import type { ApplicationDetail } from '../../lib/types';
@@ -64,6 +65,17 @@ export function ApplicationDetailPage() {
             <ButtonLink to={`/pesan/${a.conversation.id}`} variant="secondary">
               Buka percakapan
             </ButtonLink>
+          )}
+          {waNumber(al.phone) && (
+            // Chat langsung dari WhatsApp perusahaan sendiri (wa.me); pesan pembuka bisa diubah sebelum dikirim.
+            <a
+              href={whatsappLink(al.phone!, `Halo ${al.name}, kami dari tim rekrutmen terkait lamaran Anda untuk lowongan ${a.jobPosting.title}.`)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-control bg-canvas px-4 text-body-sm font-medium text-ink hover:bg-surface"
+            >
+              Hubungi via WhatsApp<span className="sr-only"> (membuka tab baru)</span>
+            </a>
           )}
         </div>
 
@@ -131,6 +143,16 @@ export function ApplicationDetailPage() {
                 <>
                   <Badge tone="warn">Minta jadwal ulang</Badge>
                   <p className="mt-2 text-body-sm text-charcoal">{a.interviews[0].alumniResponseNote}</p>
+                </>
+              )}
+              {a.interviews[0].status === 'confirmed' && a.interviews[0].alumniResponseNote && (
+                <p className="mt-2 text-body-sm text-charcoal">Catatan pelamar: {a.interviews[0].alumniResponseNote}</p>
+              )}
+              {a.interviews[0].status === 'declined' && (
+                <>
+                  <Badge tone="error">Pelamar tidak melanjutkan</Badge>
+                  <p className="mt-2 text-body-sm text-charcoal">Alasan: {a.interviews[0].alumniResponseNote}</p>
+                  {a.status === 'interview' && <p className="mt-2 text-caption text-steel">Tutup proses ini dengan keputusan "Tidak dilanjutkan".</p>}
                 </>
               )}
             </div>

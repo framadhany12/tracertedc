@@ -2,7 +2,7 @@ import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@ne
 import { ConfigService } from '@nestjs/config';
 import { Queue, Worker } from 'bullmq';
 
-export type QueueName = 'mail' | 'whatsapp' | 'imports' | 'exports' | 'tracer' | 'notifications';
+export type QueueName = 'mail' | 'imports' | 'exports' | 'tracer' | 'notifications';
 export type JobHandler = (name: string, data: any) => Promise<void>;
 
 interface AddOptions {
@@ -50,8 +50,6 @@ export class QueueService implements OnApplicationBootstrap, OnModuleDestroy {
     for (const [name, handler] of this.handlers) {
       const worker = new Worker(name, (job) => handler(job.name, job.data), {
         connection: this.connection!,
-        // Batas kirim WhatsApp mengikuti kuota provider.
-        ...(name === 'whatsapp' ? { limiter: { max: 20, duration: 60_000 } } : {}),
       });
       worker.on('failed', (job, err) => this.logger.warn(`${name}:${job?.name} gagal: ${err.message}`));
       this.workers.push(worker);

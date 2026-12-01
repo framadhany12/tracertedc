@@ -92,6 +92,30 @@ export class QuestionnairesService {
     return this.prisma.questionnaire.update({ where: { id }, data: { title } });
   }
 
+  /**
+   * Hapus kuesioner beserta bagian, pertanyaan, opsi, dan kondisinya (cascade).
+   * Hanya boleh bila belum terkunci, belum dipakai periode mana pun, dan belum punya jawaban,
+   * supaya data tracer yang sudah masuk tidak ikut hilang.
+   * Versi turunan dialihkan ke induk kuesioner ini agar rantai versi tidak putus.
+   */
+  async deleteQuestionnaire(user: AuthUser, id: bigint, meta: RequestMeta) {
+    await this.assertEditor(user);
+    const q = await this.prisma.questionnaire.findUnique({ where: { id }, include: { _count: { select: { tracerPeriods: true, questions: true } } } });
+    if (!q) throw notFound('Kuesioner');
+    if (q.isLocked) throw locked();
+    if (q._count.tracerPeriods > 0) {
+      throw new AppException('CONFLICT', `Kuesioner ini dipakai ${q._count.tracerPeriods} periode tracer. Hapus atau ganti kuesioner di periode tersebut lebih dulu.`, HttpStatus.CONFLICT);
+    }
+    if (await this.prisma.tracerAnswer.count({ where: { question: { questionnaireId: id } } })) {
+      throw new AppException('CONFLICT', 'Kuesioner ini sudah punya jawaban alumni dan tidak bisa dihapus.', HttpStatus.CONFLICT);
+    }
+    await this.prisma.$transaction([
+      this.prisma.questionnaire.updateMany({ where: { parentId: id }, data: { parentId: q.parentId } }),
+      this.prisma.questionnaire.delete({ where: { id } }),
+    ]);
+    await this.audit.log({ userId: user.id, action: 'questionnaire.delete', subjectType: 'questionnaire', subjectId: id, oldValues: { title: q.title, version: q.version, questions: q._count.questions }, meta });
+  }
+
   /** Versi baru menyalin seluruh pohon; id kondisi dipetakan ulang ke pertanyaan salinan. */
   async duplicate(user: AuthUser, id: bigint, meta: RequestMeta) {
     await this.assertEditor(user);

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
-import { Channel, TracerStatus } from '@prisma/client';
+import { TracerStatus } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsEnum, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsEnum, IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser, ReqMeta, RequestMeta, Roles } from '../../common/decorators';
 import { ParseBigIntPipe } from '../../common/ids';
 import { RemindersService } from './reminders.service';
@@ -28,7 +28,8 @@ class ResponsesQuery {
 
 class ReminderDto {
   @IsArray() @ArrayMinSize(1) @IsEnum(TracerStatus, { each: true }) targetStatuses: TracerStatus[];
-  @IsArray() @ArrayMinSize(1) @IsEnum(Channel, { each: true }) channels: Channel[];
+  /** Hanya email; pengiriman WhatsApp sudah dihapus. */
+  @IsArray() @ArrayMinSize(1) @IsIn(['email'], { each: true, message: 'Pengingat hanya bisa dikirim lewat email.' }) channels: 'email'[];
   @IsOptional() @Transform(({ value }) => (value ? BigInt(value) : undefined)) studyProgramId?: bigint;
 }
 

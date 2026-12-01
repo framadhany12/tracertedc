@@ -325,7 +325,7 @@ export class JobsService {
   // ------------------------------------------------------------ alumni
 
   /** Loker yang terlihat alumni: tayang, deadline belum lewat, perusahaan masih approved. */
-  private openWhere(): Prisma.JobPostingWhereInput {
+  openWhere(): Prisma.JobPostingWhereInput {
     return { status: 'published', deletedAt: null, deadline: { gte: today() }, company: { status: 'approved', deletedAt: null } };
   }
 

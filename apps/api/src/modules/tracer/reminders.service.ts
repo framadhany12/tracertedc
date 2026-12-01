@@ -134,7 +134,7 @@ export class RemindersService {
       const offsets = (p.autoReminderDays as number[] | null) ?? [];
       const due = offsets.some((o) => (o >= 0 ? day(today) - day(p.startsAt) === o : day(p.endsAt) - day(today) === -o));
       if (!due) continue;
-      await this.run(p.id, { targetStatuses: ['belum_mengisi', 'sedang_mengisi'], channels: ['email', 'whatsapp'] }, null);
+      await this.run(p.id, { targetStatuses: ['belum_mengisi', 'sedang_mengisi'], channels: ['email'] }, null);
       campaigns++;
     }
     return campaigns ? { campaigns } : null;

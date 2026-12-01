@@ -23,7 +23,8 @@ export const FINAL_APPLICATION_STATUSES: readonly ApplicationStatus[] = ['hired'
 export const APPLICATION_TRANSITIONS: Record<ApplicationStatus, readonly ApplicationStatus[]> = {
   applied: ['reviewed', 'interview', 'hired', 'rejected', 'withdrawn'],
   reviewed: ['interview', 'hired', 'rejected', 'withdrawn'],
-  interview: ['hired', 'rejected', 'withdrawn'],
+  // Setelah dijadwalkan wawancara alumni tidak bisa menarik lamaran; ia menjawab lanjut / tidak lanjut wawancara.
+  interview: ['hired', 'rejected'],
   hired: [],
   rejected: [],
   withdrawn: [],
@@ -96,4 +97,6 @@ export interface MeResponse {
   twoFactorSetupRequired: boolean;
   /** Admin tracer: 'universitas' bisa kelola kuesioner/periode/perusahaan; 'terbatas' hanya data dalam scope. */
   adminScope: 'universitas' | 'terbatas' | null;
+  /** Sesi "login as": akun asli (super admin / admin universitas) yang sedang memakai akun ini. */
+  impersonatedBy: { id: string; name: string } | null;
 }

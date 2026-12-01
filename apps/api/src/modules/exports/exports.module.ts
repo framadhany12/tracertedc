@@ -5,7 +5,7 @@ import { ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsObject, IsOptional, I
 import ExcelJS from 'exceljs';
 import { AppException, notFound } from '../../common/app-exception';
 import { scopedStudyProgramIds } from '../../common/admin-scope';
-import { regionLevelOf } from '../../common/region';
+import { regionCodeIndex, regionLevelOf } from '../../common/region';
 import { AuthUser, CurrentUser, ReqMeta, RequestMeta, Roles } from '../../common/decorators';
 import { ParseBigIntPipe } from '../../common/ids';
 import { QueueService } from '../../infra/queue.service';
@@ -38,6 +38,10 @@ const ALUMNI_LABELS: Record<string, string> = {
   graduation_year: 'Tahun lulus',
   email: 'Email',
   phone: 'Nomor HP',
+  domicile_province: 'Provinsi domisili',
+  domicile_province_code: 'Kode provinsi domisili',
+  domicile_city: 'Kabupaten/kota domisili',
+  domicile_city_code: 'Kode kabupaten/kota domisili',
 };
 
 @Injectable()
@@ -187,7 +191,7 @@ export class ExportsService implements OnModuleInit {
     });
     const sections = period.questionnaire.sections;
     const questions = sections.flatMap((s) => s.questions);
-    const identity = ['nim', 'name', 'pddikti_code', 'study_program_name', 'graduation_year', 'email', 'phone'];
+    const identity = ['nim', 'name', 'pddikti_code', 'study_program_name', 'graduation_year', 'email', 'phone', 'domicile_province', 'domicile_province_code', 'domicile_city', 'domicile_city_code'];
     const responses = await this.loadResponses(filters);
     // Isian wilayah disimpan sebagai kode; format kampus menampilkan namanya.
     const [countries, provinces, regencies] = await Promise.all([
@@ -196,6 +200,7 @@ export class ExportsService implements OnModuleInit {
       this.prisma.regionRegency.findMany(),
     ]);
     const regionName = { country: new Map(countries.map((x) => [x.code, x.name])), province: new Map(provinces.map((x) => [x.code, x.name])), regency: new Map(regencies.map((x) => [x.code, x.name])) };
+    const codes = regionCodeIndex(provinces, regencies);
     const rows = responses.map((r) => {
       const a = r.alumni;
       const alumni: Record<string, string | number | null> = {
@@ -206,19 +211,19 @@ export class ExportsService implements OnModuleInit {
         graduation_year: a.graduationYear,
         email: a.email,
         phone: a.phone,
+        domicile_province: a.province,
+        domicile_province_code: codes.provinceCode(a.province),
+        domicile_city: a.city,
+        domicile_city_code: codes.regencyCode(a.province, a.city),
       };
       const byQuestion = new Map(r.answers.map((ans) => [ans.questionId.toString(), ans]));
-      const answers = questions.map((q) => {
+      // Isian wilayah: dua kolom, nama lalu kode master Kemdiktisaintek.
+      const answers = questions.flatMap((q): (string | number | null)[] => {
         const ans = byQuestion.get(q.id.toString());
-        if (!ans) return null;
-        if (ans.valueOptions) {
-          const ids = (ans.valueOptions as string[]).map(String);
-          return q.options.filter((o) => ids.includes(o.id.toString())).map((o) => o.label).join('; ') || null;
-        }
-        if (ans.valueDate) return ans.valueDate.toISOString().slice(0, 10);
-        if (ans.valueNumber !== null) return Number(ans.valueNumber);
         const level = regionLevelOf(q.validation);
-        return level && ans.valueText ? (regionName[level].get(ans.valueText) ?? ans.valueText) : ans.valueText;
+        if (level) return [ans?.valueText ? (regionName[level].get(ans.valueText) ?? ans.valueText) : null, ans?.valueText ?? null];
+        if (!ans) return [null];
+        return [answerValue(q, ans)];
       });
       return [...identity.map((k) => alumni[k] ?? null), ...answers];
     });
@@ -226,11 +231,22 @@ export class ExportsService implements OnModuleInit {
     const counts = new Map<string, number>();
     questions.forEach((q) => counts.set(q.text, (counts.get(q.text) ?? 0) + 1));
     const sectionTitle = new Map(sections.map((s) => [s.id.toString(), s.title]));
+    const title = (q: (typeof questions)[number]) => (counts.get(q.text)! > 1 ? `${q.text} (${sectionTitle.get(q.sectionId.toString())})` : q.text);
     const header = [
       ...identity.map((k) => ALUMNI_LABELS[k]),
-      ...questions.map((q) => (counts.get(q.text)! > 1 ? `${q.text} (${sectionTitle.get(q.sectionId.toString())})` : q.text)),
+      ...questions.flatMap((q) => (regionLevelOf(q.validation) ? [title(q), `${title(q)} (kode wilayah)`] : [title(q)])),
     ];
     return { header, rows, warnings: [] };
+
+    function answerValue(q: (typeof questions)[number], ans: (typeof responses)[number]['answers'][number]): string | number | null {
+      if (ans.valueOptions) {
+        const ids = (ans.valueOptions as string[]).map(String);
+        return q.options.filter((o) => ids.includes(o.id.toString())).map((o) => o.label).join('; ') || null;
+      }
+      if (ans.valueDate) return ans.valueDate.toISOString().slice(0, 10);
+      if (ans.valueNumber !== null) return Number(ans.valueNumber);
+      return ans.valueText;
+    }
   }
 
   private async statistik(userId: bigint, filters: ExportFilters): Promise<BuiltExport> {
@@ -258,13 +274,18 @@ export class ExportsService implements OnModuleInit {
   }
 
   private async alumniList(filters: ExportFilters): Promise<BuiltExport> {
-    const alumni = await this.prisma.alumni.findMany({
-      where: this.scopeWhere(filters),
-      include: { studyProgram: true, user: { select: { status: true } }, ikuSnapshot: true },
-      orderBy: [{ graduationYear: 'desc' }, { nim: 'asc' }],
-    });
+    const [alumni, provinces, regencies] = await Promise.all([
+      this.prisma.alumni.findMany({
+        where: this.scopeWhere(filters),
+        include: { studyProgram: true, user: { select: { status: true } }, ikuSnapshot: true },
+        orderBy: [{ graduationYear: 'desc' }, { nim: 'asc' }],
+      }),
+      this.prisma.regionProvince.findMany(),
+      this.prisma.regionRegency.findMany(),
+    ]);
+    const codes = regionCodeIndex(provinces, regencies);
     return {
-      header: ['nim', 'nama', 'kode_prodi', 'prodi', 'tahun_lulus', 'ipk', 'email', 'no_hp', 'status_akun', 'kegiatan_saat_ini', 'masa_tunggu_bulan'],
+      header: ['nim', 'nama', 'kode_prodi', 'prodi', 'tahun_lulus', 'ipk', 'email', 'no_hp', 'provinsi_domisili', 'kode_provinsi', 'kabupaten_kota_domisili', 'kode_kabupaten_kota', 'status_akun', 'kegiatan_saat_ini', 'masa_tunggu_bulan'],
       rows: alumni.map((a) => [
         a.nim,
         a.name,
@@ -274,6 +295,10 @@ export class ExportsService implements OnModuleInit {
         a.gpa === null ? null : Number(a.gpa).toFixed(2),
         a.email,
         a.phone,
+        a.province,
+        codes.provinceCode(a.province),
+        a.city,
+        codes.regencyCode(a.province, a.city),
         a.user?.status ?? 'belum_dibuat',
         a.ikuSnapshot?.currentActivity ?? 'belum_diketahui',
         a.ikuSnapshot?.waitingMonths ?? null,

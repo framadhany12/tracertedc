@@ -62,7 +62,7 @@ export class ActiveAccountGuard implements CanActivate {
     if (user.twoFactorMissing && !authRoute) {
       throw new AppException('TWO_FACTOR_REQUIRED', 'Aktifkan autentikasi dua langkah sebelum memakai akun super admin.', HttpStatus.FORBIDDEN);
     }
-    req.user = { id: user.id, role: user.role, name: user.name };
+    req.user = { id: user.id, role: user.role, name: user.name, ...(payload.imp ? { impersonatorId: BigInt(payload.imp) } : {}) };
     return true;
   }
 }

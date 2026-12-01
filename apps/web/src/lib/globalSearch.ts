@@ -39,7 +39,8 @@ export function sourcesFor(u: SearchUser): SearchSource[] {
   if (u.twoFactorSetupRequired || u.mustChangePassword) return [];
   if (u.role === 'alumni') return u.portalOpen ? ['jobs'] : [];
   if (u.role === 'employer') return u.companyStatus === 'approved' ? ['employerJobs'] : [];
-  return u.adminScope === 'universitas' ? ['alumni', 'companies'] : ['alumni'];
+  // Data alumni hanya untuk admin universitas; admin jurusan/prodi tidak punya sumber pencarian data.
+  return u.adminScope === 'universitas' ? ['alumni', 'companies'] : [];
 }
 
 export function capPerGroup(hits: SearchHit[], max: number = MAX_PER_GROUP): SearchHit[] {

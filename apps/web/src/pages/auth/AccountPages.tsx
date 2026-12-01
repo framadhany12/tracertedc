@@ -52,14 +52,13 @@ export function ActivationPage() {
   const { startSession } = useAuth();
   const navigate = useNavigate();
   const info = useQuery({ queryKey: ['activation', token], queryFn: () => get<ActivationInfo>(`/auth/activation/${token}`), retry: false });
-  const [form, setForm] = useState({ password: '', confirm: '', email: '', phone: '', emailCode: '', phoneCode: '', consent: false });
-  const [sent, setSent] = useState<{ email?: string; whatsapp?: string }>({});
+  const [form, setForm] = useState({ password: '', confirm: '', email: '', phone: '', emailCode: '', consent: false });
+  const [sent, setSent] = useState<{ email?: string }>({});
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const otp = useMutation({
-    mutationFn: (channel: 'email' | 'whatsapp') =>
-      post<{ target: string }>(`/auth/activation/${token}/otp`, { channel, target: channel === 'email' ? form.email : form.phone }).then((r) => ({ channel, ...r })),
-    onSuccess: (r) => setSent((s) => ({ ...s, [r.channel]: r.target })),
+    mutationFn: () => post<{ target: string }>(`/auth/activation/${token}/otp`, { channel: 'email', target: form.email }),
+    onSuccess: (r) => setSent({ email: r.target }),
   });
   const activate = useMutation({
     mutationFn: () =>
@@ -68,7 +67,6 @@ export function ActivationPage() {
         email: emailChanged ? form.email : undefined,
         phone: phoneChanged ? form.phone : undefined,
         emailCode: form.emailCode || undefined,
-        phoneCode: form.phoneCode || undefined,
         consent: form.consent,
       }),
     onSuccess: (s) => {
@@ -82,7 +80,7 @@ export function ActivationPage() {
   const i = info.data;
   const emailChanged = !!form.email.trim() && form.email.trim().toLowerCase() !== (i.email ?? '');
   const phoneChanged = !!form.phone.trim() && normalizePhone(form.phone) !== (i.phone ?? '');
-  const ready = passwordOk(form.password) && form.password === form.confirm && form.consent && (!emailChanged || form.emailCode.length === 6) && (!phoneChanged || form.phoneCode.length === 6);
+  const ready = passwordOk(form.password) && form.password === form.confirm && form.consent && (!emailChanged || form.emailCode.length === 6);
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -104,14 +102,14 @@ export function ActivationPage() {
           <fieldset className="flex flex-col gap-4 rounded-xl border border-hairline bg-panel p-4">
             <legend className="px-1 text-body-sm font-medium text-ink">Kontak</legend>
             <p className="text-body-sm text-steel">
-              Terdaftar: {[i.email, i.phone].filter(Boolean).join(' · ') || 'belum ada kontak'}. Isi kolom di bawah hanya bila ingin mengganti; kontak baru diverifikasi dengan kode.
+              Terdaftar: {[i.email, i.phone].filter(Boolean).join(' · ') || 'belum ada kontak'}. Isi kolom di bawah hanya bila ingin mengganti; email baru diverifikasi dengan kode.
             </p>
             <Field label="Email baru">
               {(p) => <Input {...p} type="email" value={form.email} onChange={set('email')} autoComplete="email" placeholder={i.email ?? 'email@contoh.com'} />}
             </Field>
             {emailChanged && (
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <Button type="button" variant="secondary" busy={otp.isPending && otp.variables === 'email'} onClick={() => otp.mutate('email')}>
+                <Button type="button" variant="secondary" busy={otp.isPending} onClick={() => otp.mutate()}>
                   {sent.email ? 'Kirim ulang kode' : 'Kirim kode ke email'}
                 </Button>
                 <div className="flex-1">
@@ -121,21 +119,9 @@ export function ActivationPage() {
                 </div>
               </div>
             )}
-            <Field label="Nomor WhatsApp baru" hint="Format 08xx atau 62xx.">
+            <Field label="Nomor HP baru" hint="Format 08xx atau 62xx.">
               {(p) => <Input {...p} type="tel" inputMode="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" placeholder={i.phone ?? '0812xxxxxxxx'} />}
             </Field>
-            {phoneChanged && (
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <Button type="button" variant="secondary" busy={otp.isPending && otp.variables === 'whatsapp'} onClick={() => otp.mutate('whatsapp')}>
-                  {sent.whatsapp ? 'Kirim ulang kode' : 'Kirim kode ke WhatsApp'}
-                </Button>
-                <div className="flex-1">
-                  <Field label="Kode dari WhatsApp" required>
-                    {(p) => <Input {...p} inputMode="numeric" maxLength={6} value={form.phoneCode} onChange={set('phoneCode')} autoComplete="one-time-code" />}
-                  </Field>
-                </div>
-              </div>
-            )}
             {otp.error && <Notice tone="error">{(otp.error as Error).message}</Notice>}
           </fieldset>
 

@@ -1,4 +1,5 @@
 import { Controller, Get, Module, Query } from '@nestjs/common';
+import { skillOptions } from '../../common/skills';
 import { PrismaService } from '../../prisma/prisma.service';
 
 // Data referensi untuk isian form (prodi target loker, skill, rentang gaji).
@@ -10,14 +11,14 @@ export class MasterController {
   studyPrograms() {
     return this.prisma.studyProgram.findMany({
       where: { isActive: true, deletedAt: null },
-      select: { id: true, name: true, level: true },
+      select: { id: true, name: true, level: true, departmentId: true },
       orderBy: { name: 'asc' },
     });
   }
 
   @Get('skills')
   skills() {
-    return this.prisma.skill.findMany({ orderBy: { name: 'asc' } });
+    return skillOptions(this.prisma);
   }
 
   /** Master wilayah Kemdiktisaintek untuk isian F5A0–F5A2 dan pilihan provinsi UMP. */

@@ -172,7 +172,7 @@ function HowItWorks() {
           <h3 className="text-h5">Alumni</h3>
           <ol className="mt-4 flex flex-col gap-4 border-l-2 border-brand pl-5 text-body-md text-charcoal">
             <li>
-              <span className="font-medium text-ink">Aktifkan akun dari tautan kampus.</span> Akun dibuat dari data kelulusan, dikirim lewat email atau WhatsApp. Tidak perlu mendaftar.
+              <span className="font-medium text-ink">Aktifkan akun dari tautan kampus.</span> Akun dibuat dari data kelulusan, tautannya dikirim lewat email. Tidak perlu mendaftar.
             </li>
             <li>
               <span className="font-medium text-ink">Isi kuesioner tracer study.</span> Tersimpan otomatis per jawaban, bisa dilanjutkan kapan saja selama periode dibuka.

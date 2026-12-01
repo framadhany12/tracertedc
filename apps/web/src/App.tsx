@@ -14,7 +14,8 @@ import { MonitoringPage } from './pages/admin/MonitoringPage';
 import { PeriodsPage } from './pages/admin/PeriodsPage';
 import { StatisticsPage } from './pages/admin/StatisticsPage';
 import { QuestionnaireEditorPage, QuestionnairesPage } from './pages/admin/QuestionnairesPage';
-import { ExportsPage, MessageReportsPage } from './pages/admin/ReportsExportsPages';
+import { ExportsPage, FinalReportPage, MessageReportsPage } from './pages/admin/ReportsExportsPages';
+import { LoginAsPage } from './pages/admin/LoginAsPage';
 import { ApplicationsPage } from './pages/alumni/ApplicationsPage';
 import { CareerPage } from './pages/alumni/CareerPage';
 import { HomePage } from './pages/alumni/HomePage';
@@ -139,13 +140,15 @@ export function App() {
 
         <Route path="/admin/statistik" element={r(ADMIN, <StatisticsPage />)} />
         <Route path="/admin/monitoring" element={r(ADMIN, <MonitoringPage />)} />
-        <Route path="/admin/alumni" element={r(ADMIN, <AlumniPage />)} />
+        <Route path="/admin/alumni" element={r(ADMIN, <AlumniPage />, true)} />
         <Route path="/admin/karier-alumni" element={r(ADMIN, <AlumniCareerPage />)} />
         <Route path="/admin/karier-alumni/:id/cv" element={r(ADMIN, <AlumniCvRedirectPage />)} />
         <Route path="/admin/lowongan-prodi" element={r(ADMIN, <ProgramJobsPage />)} />
         <Route path="/admin/info-seminar" element={r(ADMIN, <ProgramSeminarsPage />)} />
-        <Route path="/admin/impor" element={r(ADMIN, <ImportPage />)} />
+        <Route path="/admin/impor" element={r(ADMIN, <ImportPage />, true)} />
         <Route path="/admin/ekspor" element={r(ADMIN, <ExportsPage />)} />
+        <Route path="/admin/laporan-akhir" element={r(ADMIN, <FinalReportPage />)} />
+        <Route path="/admin/login-as" element={r(ADMIN, <LoginAsPage />, true)} />
         <Route path="/admin/periode" element={r(ADMIN, <PeriodsPage />, true)} />
         <Route path="/admin/kuesioner" element={r(ADMIN, <QuestionnairesPage />, true)} />
         <Route path="/admin/kuesioner/:id" element={r(ADMIN, <QuestionnaireEditorPage />, true)} />

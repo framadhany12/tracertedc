@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useState } from 'react';
 import { Button, Card, Checkbox, cx, ErrorState, Field, Input, Loading, Meta, Mono, Notice, PageHeader, Textarea } from '../../components/ui';
+import { RegionFields } from '../../components/RegionFields';
 import { get, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { formatDate } from '../../lib/format';
-import type { AlumniProfile, Skill } from '../../lib/types';
+import { relatedProgramIds, suggestSkills } from '../../lib/skills';
+import type { AlumniProfile, Skill, StudyProgramRef } from '../../lib/types';
 import { DocumentsSection } from './DocumentsSection';
 
 export function ProfilePage() {
@@ -12,6 +14,7 @@ export function ProfilePage() {
   const { reload } = useAuth();
   const profile = useQuery({ queryKey: ['profile'], queryFn: () => get<AlumniProfile>('/alumni/profile') });
   const skills = useQuery({ queryKey: ['skills'], queryFn: () => get<Skill[]>('/master/skills') });
+  const programs = useQuery({ queryKey: ['study-programs'], queryFn: () => get<StudyProgramRef[]>('/master/study-programs') });
   const [form, setForm] = useState({ headline: '', summary: '', province: '', city: '', email: '', phone: '', openToWork: false, talentVisible: false, skillIds: [] as string[] });
   const [saved, setSaved] = useState(false);
 
@@ -118,16 +121,22 @@ export function ProfilePage() {
           {(f) => <Textarea {...f} value={form.summary} onChange={set('summary')} rows={5} maxLength={5000} />}
         </Field>
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Provinsi domisili" required>
-            {(f) => <Input {...f} value={form.province} onChange={set('province')} />}
-          </Field>
-          <Field label="Kota domisili" required>
-            {(f) => <Input {...f} value={form.city} onChange={set('city')} />}
-          </Field>
+          <RegionFields
+            required
+            provinceLabel="Provinsi domisili"
+            cityLabel="Kabupaten/kota domisili"
+            province={form.province}
+            city={form.city}
+            onChange={(r) => {
+              setSaved(false);
+              setForm((f) => ({ ...f, ...r }));
+            }}
+          />
         </div>
 
         <SkillPicker
           skills={skills.data}
+          related={profile.data ? relatedProgramIds(programs.data ?? [], [profile.data.studyProgram.id]) : null}
           error={skills.isError}
           selected={form.skillIds}
           onToggle={toggleSkill}
@@ -175,7 +184,22 @@ export function ProfilePage() {
  * Pilih keahlian dari master, atau tambah sendiri bila belum ada.
  * Kolom yang sama menyaring daftar; nama yang sudah ada dipakai ulang oleh server, jadi tidak ada duplikat.
  */
-function SkillPicker({ skills, error, selected, onToggle, onAdded }: { skills?: Skill[]; error: boolean; selected: string[]; onToggle: (id: string) => void; onAdded: (s: Skill) => void }) {
+function SkillPicker({
+  skills,
+  related,
+  error,
+  selected,
+  onToggle,
+  onAdded,
+}: {
+  skills?: Skill[];
+  /** Prodi sejurusan dengan prodi alumni; keahlian di luar itu baru muncul saat dicari. */
+  related: Set<string> | null;
+  error: boolean;
+  selected: string[];
+  onToggle: (id: string) => void;
+  onAdded: (s: Skill) => void;
+}) {
   const queryClient = useQueryClient();
   const [q, setQ] = useState('');
   const name = q.trim().replace(/\s+/g, ' ');
@@ -190,14 +214,14 @@ function SkillPicker({ skills, error, selected, onToggle, onAdded }: { skills?: 
   const all = skills ?? [];
   const chosen = all.filter((x) => selected.includes(x.id));
   const needle = name.toLowerCase();
-  const options = all.filter((x) => !selected.includes(x.id) && (!needle || x.name.toLowerCase().includes(needle)));
+  const options = suggestSkills(all, related, needle).filter((x) => !selected.includes(x.id));
   const exact = all.find((x) => x.name.toLowerCase() === needle);
   const canAdd = name.length >= 2 && !exact;
 
   return (
     <fieldset>
       <legend className="text-body-sm font-medium text-ink">Keahlian <span className="text-error" aria-hidden>*</span></legend>
-      <p className="mt-1 text-caption text-steel">Pilih minimal satu (wajib). Tidak ada di daftar? Ketik lalu tambahkan.</p>
+      <p className="mt-1 text-caption text-steel">Pilih minimal satu (wajib). Daftar menampilkan keahlian di jurusan Anda; ketik untuk mencari keahlian umum atau lintas jurusan. Tidak ada? Ketik lalu tambahkan.</p>
       {error ? (
         <p className="mt-2 text-body-sm text-error">Daftar keahlian tidak bisa dimuat.</p>
       ) : (
@@ -223,11 +247,12 @@ function SkillPicker({ skills, error, selected, onToggle, onAdded }: { skills?: 
             <label htmlFor="cari-keahlian" className="sr-only">Cari atau tambah keahlian</label>
             <Input
               id="cari-keahlian"
-              placeholder="Cari atau ketik keahlian baru, mis. AutoCAD"
+              placeholder="Cari atau ketik keahlian baru, mis. AUTOCAD"
               value={q}
               maxLength={60}
               onChange={(e) => {
-                setQ(e.target.value);
+                // Nama keahlian disimpan huruf besar; tampilkan sejak diketik.
+                setQ(e.target.value.toLocaleUpperCase('id-ID'));
                 add.reset();
               }}
               onKeyDown={(e) => {
@@ -261,7 +286,7 @@ function SkillPicker({ skills, error, selected, onToggle, onAdded }: { skills?: 
                 {x.name}
               </button>
             ))}
-            {!options.length && !canAdd && <p className="text-caption text-steel">{needle ? 'Keahlian ini sudah Anda pilih.' : 'Semua keahlian sudah dipilih.'}</p>}
+            {!options.length && !canAdd && <p className="text-caption text-steel">{needle ? 'Keahlian ini sudah Anda pilih.' : 'Belum ada keahlian lain dari jurusan Anda. Ketik untuk mencari keahlian lain atau menambah yang baru.'}</p>}
           </div>
         </div>
       )}

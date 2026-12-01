@@ -7,6 +7,8 @@ import { IS_PUBLIC } from '../decorators';
 export interface AccessPayload {
   sub: string;
   role: string;
+  /** Id akun asli saat sesi "login as". */
+  imp?: string;
 }
 
 @Injectable()

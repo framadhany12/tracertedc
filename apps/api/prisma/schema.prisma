@@ -293,6 +293,7 @@ enum InterviewStatus {
   proposed
   confirmed
   reschedule_requested
+  declined // alumni memutuskan tidak melanjutkan wawancara (alasan di alumniResponseNote)
   cancelled
   done
 }
@@ -462,6 +463,8 @@ model RefreshToken {
   replacedBy BigInt?   @map("replaced_by") @db.UnsignedBigInt
   ipAddress  String?   @map("ip_address") @db.VarChar(45)
   userAgent  String?   @map("user_agent") @db.VarChar(255)
+  /// Terisi bila sesi ini "login as": id super admin/admin universitas yang sebenarnya memakai sesi.
+  impersonatorId BigInt? @map("impersonator_id") @db.UnsignedBigInt
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1239,6 +1242,8 @@ model JobApplication {
   rejectionReason   String?           @map("rejection_reason") @db.VarChar(500) // terlihat alumni
   internalNotes     String?           @map("internal_notes") @db.Text // hanya perusahaan
   statusChangedAt   DateTime?         @map("status_changed_at") @db.Timestamp(0)
+  /// Berapa kali alumni sendiri mengaktifkan kembali lamaran yang ditarik (maks 1). Lewat undangan perusahaan tidak dihitung.
+  reactivationCount Int               @default(0) @map("reactivation_count") @db.UnsignedTinyInt
   createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamp(0)
   updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamp(0)
 

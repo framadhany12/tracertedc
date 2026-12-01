@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { IconButton, RowActions } from '../../components/IconButton';
+import { WhatsappAction } from '../../components/WhatsappAction';
 import { CountStat } from '../../components/stats/StatParts';
 import { TracerBadge } from '../../components/status';
 import { Badge, Button, ButtonLink, cx, EmptyState, ErrorState, Input, Loading, Notice, PageHeader, SearchInput, Select, TableWrap } from '../../components/ui';
@@ -214,6 +215,7 @@ export function AlumniCareerPage() {
                     <th scope="row" className="font-normal">
                       <span className="block font-medium text-ink">{r.name}</span>
                       <span className="block text-caption text-steel">{r.nim}{r.email ? ` · ${r.email}` : ''}</span>
+                      {r.phone && <span className="block text-caption text-steel">{r.phone}</span>}
                     </th>
                     <td>
                       <span className="block text-ink">{r.studyProgram.level} {r.studyProgram.name}</span>
@@ -231,6 +233,11 @@ export function AlumniCareerPage() {
                     </td>
                     <td className="text-right">
                       <RowActions>
+                        <WhatsappAction
+                          name={r.name}
+                          phone={r.phone}
+                          message={`Halo ${r.name}, kami dari admin Tracer Study Politeknik TEDC (${r.studyProgram.level} ${r.studyProgram.name}, lulusan ${r.graduationYear}).`}
+                        />
                         <IconButton icon="file" label={r.hasCv ? 'Unduh CV' : 'Alumni belum mengunggah CV'} disabled={!r.hasCv} busy={cv.isPending && cv.variables?.id === r.id} onClick={() => cv.mutate(r)} />
                         <IconButton icon="download" label="Ekspor profil ke PDF" tone="primary" busy={onePdf.isPending && onePdf.variables?.id === r.id} onClick={() => onePdf.mutate(r)} />
                       </RowActions>

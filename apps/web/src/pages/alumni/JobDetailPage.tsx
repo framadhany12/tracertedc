@@ -77,7 +77,11 @@ export function JobDetailPage() {
                 <h2 className="text-h5">Lamaran Anda</h2>
                 <ApplicationBadge status={j.application.status} />
               </div>
-              <p className="text-body-sm text-steel">Ikuti perkembangan dan jadwal wawancara di halaman lamaran.</p>
+              <p className="text-body-sm text-steel">
+                {j.application.status === 'withdrawn'
+                  ? 'Anda menarik lamaran ini. Buka halaman lamaran untuk mengaktifkannya kembali (hanya 1 kali kesempatan).'
+                  : 'Ikuti perkembangan dan jadwal wawancara di halaman lamaran.'}
+              </p>
               <ButtonLink to="/lamaran" variant="secondary">
                 Buka lamaran saya
               </ButtonLink>

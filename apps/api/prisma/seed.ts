@@ -39,31 +39,27 @@ async function main() {
   }
 
   // ---- template pesan. Placeholder: {{nama}}, {{tautan}}, {{kode}}, {{periode}}, {{batas}}, {{judul}}, {{isi}}, {{pengirim}}, {{aplikasi}}
-  const templates: [string, 'email' | 'whatsapp', string | null, string][] = [
+  const templates: [string, 'email', string | null, string][] = [
     ['activation', 'email', 'Aktivasi akun {{aplikasi}}', `Halo {{nama}},
 
 Akun Anda di {{aplikasi}} sudah dibuat. Buat kata sandi lewat tautan berikut (berlaku 7 hari):
 {{tautan}}
 
 Abaikan email ini bila Anda tidak merasa terdaftar.`],
-    ['activation', 'whatsapp', null, 'Halo {{nama}}, akun {{aplikasi}} Anda sudah dibuat. Aktifkan lewat tautan ini (berlaku 7 hari): {{tautan}}'],
     ['password_reset', 'email', 'Atur ulang kata sandi {{aplikasi}}', `Halo {{nama}},
 
 Buka tautan berikut dalam 60 menit untuk membuat kata sandi baru:
 {{tautan}}
 
 Abaikan email ini bila Anda tidak memintanya.`],
-    ['password_reset', 'whatsapp', null, 'Halo {{nama}}, tautan atur ulang kata sandi {{aplikasi}} (berlaku 60 menit): {{tautan}}'],
     ['otp', 'email', 'Kode verifikasi {{aplikasi}}', `Kode verifikasi Anda: {{kode}}
 Berlaku 5 menit. Jangan berikan kode ini kepada siapa pun.`],
-    ['otp', 'whatsapp', null, 'Kode verifikasi {{aplikasi}}: {{kode}}. Berlaku 5 menit. Jangan berikan kepada siapa pun.'],
     ['tracer_reminder', 'email', 'Pengingat: {{periode}}', `Halo {{nama}},
 
 Kuesioner {{periode}} belum selesai. Batas pengisian {{batas}}. Lanjutkan di:
 {{tautan}}
 
 Jawaban tersimpan otomatis, jadi Anda bisa melanjutkan dari bagian terakhir.`],
-    ['tracer_reminder', 'whatsapp', null, 'Halo {{nama}}, kuesioner {{periode}} belum selesai. Batas {{batas}}. Lanjutkan di {{tautan}}'],
     ['employer_verify', 'email', 'Verifikasi email perusahaan di {{aplikasi}}', `Halo {{nama}},
 
 Konfirmasi email Anda lewat tautan berikut agar perusahaan bisa diajukan untuk verifikasi:
@@ -76,7 +72,6 @@ Akun yang tidak diverifikasi dalam 7 hari akan dihapus.`],
 {{isi}}
 
 {{tautan}}`],
-    ['notification', 'whatsapp', null, '{{judul}}. {{isi}} {{tautan}}'],
     ['chat_unread', 'email', 'Pesan baru dari {{pengirim}}', `Halo {{nama}},
 
 {{pengirim}} mengirim pesan yang belum Anda baca. Buka percakapan di:
@@ -128,11 +123,12 @@ Akun yang tidak diverifikasi dalam 7 hari akan dihapus.`],
     await prisma.regionalMinimumWage.upsert({ where: { province_year: { province: w.province, year: w.year } }, create: w, update: {} });
   }
 
-  for (const name of ['TypeScript', 'React', 'SQL', 'Analisis Data', 'Akuntansi', 'Desain UI', 'Komunikasi']) {
-    await prisma.skill.upsert({ where: { name }, create: { name }, update: {} });
+  // Nama keahlian disimpan UPPERCASE (lihat normalizeSkillName).
+  for (const name of ['TypeScript', 'React', 'SQL', 'Analisis Data', 'Akuntansi', 'Desain UI', 'Komunikasi'].map((n) => n.toUpperCase())) {
+    await prisma.skill.upsert({ where: { name }, create: { name }, update: { name } });
   }
   const skills = await prisma.skill.findMany();
-  const skillId = (name: string) => skills.find((s) => s.name === name)!.id;
+  const skillId = (name: string) => skills.find((s) => s.name === name.toUpperCase())!.id;
 
   // ---- akun admin
   const superAdmin = await prisma.user.upsert({

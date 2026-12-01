@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useState } from 'react';
 import { Button, Checkbox, Field, Input, Modal, Notice, Textarea } from '../../components/ui';
+import { RegionFields } from '../../components/RegionFields';
 import { get, post } from '../../lib/api';
 import type { StudyProgramRef } from '../../lib/types';
 
@@ -137,8 +138,7 @@ export function CreateCompanyModal({ open, onClose }: { open: boolean; onClose: 
             </div>
             <Field label="Alamat">{(p) => <Textarea {...p} value={form.address} onChange={set('address')} rows={2} />}</Field>
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Kota">{(p) => <Input {...p} value={form.city} onChange={set('city')} />}</Field>
-              <Field label="Provinsi">{(p) => <Input {...p} value={form.province} onChange={set('province')} />}</Field>
+              <RegionFields province={form.province} city={form.city} onChange={(r) => setForm((f) => ({ ...f, ...r }))} />
               <Field label="Situs web">{(p) => <Input {...p} type="url" value={form.website} onChange={set('website')} placeholder="https://" />}</Field>
             </div>
             <Field label="Tentang perusahaan">{(p) => <Textarea {...p} value={form.description} onChange={set('description')} rows={3} />}</Field>
@@ -206,5 +206,53 @@ export function CreateAccountSection({ companyId }: { companyId: string }) {
         <Button busy={create.isPending} disabled={!accountReady(account)} onClick={() => create.mutate()}>Buat akun login</Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Reset sandi akun perusahaan oleh admin. Sandi baru bersifat sementara (wajib diganti saat masuk)
+ * dan hanya ditampilkan sekali; semua sesi akun itu dikeluarkan.
+ */
+export function ResetMemberPassword({ companyId, member, onDone }: { companyId: string; member: { userId: string; name: string; email: string | null }; onDone: () => void }) {
+  const [password, setPassword] = useState(generatePassword);
+  const [shown, setShown] = useState<{ email: string | null; password: string } | null>(null);
+  const reset = useMutation({
+    mutationFn: () => post<{ email: string | null }>(`/admin/companies/${companyId}/members/${member.userId}/password`, { password }),
+    onSuccess: (r) => setShown({ email: r.email, password }),
+  });
+
+  if (shown) {
+    return (
+      <Notice tone="success" title="Sandi direset" action={<Button variant="secondary" onClick={onDone}>Tutup</Button>}>
+        Sampaikan ke {member.name}: masuk dengan email <strong>{shown.email ?? '—'}</strong> dan sandi sementara{' '}
+        <code className="rounded bg-surface px-1 font-mono">{shown.password}</code>. Sandi ini hanya tampil sekarang dan wajib diganti saat masuk.
+      </Notice>
+    );
+  }
+  return (
+    <form
+      className="flex flex-col gap-4 rounded-lg border border-hairline bg-surface-soft p-4"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        reset.mutate();
+      }}
+    >
+      <p className="text-body-sm text-charcoal">
+        Reset sandi akun <strong>{member.name}</strong>{member.email ? ` (${member.email})` : ''}. Sandi lama tidak berlaku lagi dan semua sesi akun ini dikeluarkan.
+      </p>
+      <Field label="Sandi sementara baru" hint="Minimal 8 karakter, huruf dan angka. Wajib diganti saat masuk." required>
+        {(p) => (
+          <div className="flex gap-2">
+            <Input {...p} className="flex-1 font-mono" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+            <Button type="button" variant="secondary" onClick={() => setPassword(generatePassword())}>Buat acak</Button>
+          </div>
+        )}
+      </Field>
+      {reset.error && <Notice tone="error">{(reset.error as Error).message}</Notice>}
+      <div className="flex gap-2">
+        <Button type="submit" busy={reset.isPending} disabled={!/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(password)}>Reset sandi</Button>
+        <Button type="button" variant="ghost" onClick={onDone}>Batal</Button>
+      </div>
+    </form>
   );
 }

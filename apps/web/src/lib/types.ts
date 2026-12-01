@@ -62,6 +62,8 @@ export interface StudyProgramRef {
   id: Id;
   name: string;
   level: string;
+  /** Ada pada /master/study-programs; dipakai untuk menyaring keahlian sejurusan. */
+  departmentId?: Id | null;
 }
 
 export interface Job {
@@ -110,7 +112,7 @@ export interface Interview {
   mode: 'online' | 'offline';
   location: string | null;
   notes: string | null;
-  status: 'proposed' | 'confirmed' | 'reschedule_requested' | 'cancelled' | 'done';
+  status: 'proposed' | 'confirmed' | 'reschedule_requested' | 'declined' | 'cancelled' | 'done';
   alumniResponseNote: string | null;
 }
 
@@ -125,6 +127,10 @@ export interface AlumniApplication {
   histories: { toStatus: ApplicationStatus; createdAt: string; note: string | null }[];
   interviews: Interview[];
   careerEntries: { id: Id }[];
+  /** Sisa kesempatan alumni mengaktifkan kembali lamaran yang ditarik (maks 1). */
+  reactivationsLeft: number;
+  reactivationCount: number;
+  jobOpen: boolean;
 }
 
 export interface CareerEntry {
@@ -145,7 +151,10 @@ export interface CareerEntry {
 
 export interface Skill {
   id: Id;
+  /** Selalu UPPERCASE. */
   name: string;
+  /** Prodi tempat keahlian dipakai (alumni prodi tsb. / loker yang menargetkannya). */
+  studyProgramIds?: Id[];
 }
 
 export interface ProfileCheck {
@@ -274,7 +283,7 @@ export interface Applicant {
   meetsRequirements: boolean;
   createdAt: string;
   statusChangedAt: string | null;
-  alumni: { name: string; graduationYear: number; gpa: string | null; headline: string | null; studyProgram: { name: string; level: string } };
+  alumni: { name: string; phone: string | null; graduationYear: number; gpa: string | null; headline: string | null; studyProgram: { name: string; level: string } };
 }
 
 export interface ApplicationDetail {
@@ -342,7 +351,7 @@ export interface ResponseRow {
 export interface AdminCompany extends Company {
   updatedAt: string;
   documents: { id: Id; type: string; createdAt: string }[];
-  members: { role: string; user: { name: string; email: string | null; phone: string | null; emailVerifiedAt: string | null; createdAt: string } }[];
+  members: { userId: Id; role: string; user: { name: string; email: string | null; phone: string | null; emailVerifiedAt: string | null; createdAt: string } }[];
   /** Isian yang belum lengkap untuk pengajuan mandiri; tidak menghalangi verifikasi manual. */
   missingForSubmit: string[];
   verificationLogs: { id: Id; fromStatus: string | null; toStatus: CompanyStatus; reason: string | null; createdAt: string; actor: { name: string } | null }[];

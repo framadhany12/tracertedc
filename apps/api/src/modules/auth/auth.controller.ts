@@ -1,11 +1,14 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Req, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
-import { IsBoolean, IsEnum, IsOptional, IsString, Length, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, Length, MaxLength, MinLength } from 'class-validator';
 import type { Request, Response } from 'express';
 import { AuthUser, CurrentUser, Public, ReqMeta, RequestMeta, Roles } from '../../common/decorators';
+import { forbidden } from '../../common/app-exception';
+import { ParseBigIntPipe } from '../../common/ids';
 import { AccountsService } from './accounts.service';
 import { AuthService, IssuedTokens } from './auth.service';
+import { ImpersonationService } from './impersonation.service';
 import { TwoFactorService } from './two-factor.service';
 
 const COOKIE = 'tracer_rt';
@@ -37,12 +40,11 @@ class ActivationDto {
   @IsOptional() @IsString() @MaxLength(150) email?: string;
   @IsOptional() @IsString() @MaxLength(20) phone?: string;
   @IsOptional() @IsString() emailCode?: string;
-  @IsOptional() @IsString() phoneCode?: string;
   @IsBoolean() consent: boolean;
 }
 
 class OtpDto {
-  @IsEnum(['email', 'whatsapp']) channel: 'email' | 'whatsapp';
+  @IsOptional() @IsIn(['email']) channel?: 'email';
   @IsString() @MaxLength(150) target: string;
 }
 
@@ -54,6 +56,11 @@ class ResetDto {
   @IsString() @MinLength(8) @MaxLength(200) password: string;
 }
 
+/** Selama "login as", sandi dan 2FA akun yang dipinjam tidak boleh diubah. */
+function assertNotImpersonating(user: AuthUser) {
+  if (user.impersonatorId) throw forbidden('Tidak bisa mengubah sandi atau autentikasi dua langkah saat login as. Kembali ke akun Anda dulu.');
+}
+
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -61,6 +68,7 @@ export class AuthController {
     private readonly accounts: AccountsService,
     private readonly twoFactor: TwoFactorService,
     private readonly config: ConfigService,
+    private readonly impersonation: ImpersonationService,
   ) {}
 
   private setCookie(res: Response, tokens: IssuedTokens) {
@@ -99,6 +107,7 @@ export class AuthController {
   @Roles('super_admin', 'admin_tracer')
   @Post('2fa/setup')
   setupTwoFactor(@CurrentUser() user: AuthUser) {
+    assertNotImpersonating(user);
     return this.twoFactor.setup(user.id);
   }
 
@@ -106,6 +115,7 @@ export class AuthController {
   @Post('2fa/verify')
   @HttpCode(200)
   async verifyTwoFactor(@CurrentUser() user: AuthUser, @Body() dto: CodeDto) {
+    assertNotImpersonating(user);
     await this.twoFactor.confirm(user.id, dto.code);
     return this.auth.me(user.id);
   }
@@ -130,12 +140,35 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 3_600_000 } })
   @Put('password')
   changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto, @ReqMeta() meta: RequestMeta) {
+    assertNotImpersonating(user);
     return this.accounts.changePassword(user.id, dto.currentPassword, dto.newPassword, dto.consent, meta);
   }
 
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
-    return this.auth.me(user.id);
+    return this.auth.me(user.id, user.impersonatorId);
+  }
+
+  // ---- login as jurusan (super admin & admin universitas)
+
+  @Roles('super_admin', 'admin_tracer')
+  @Get('impersonation/targets')
+  impersonationTargets(@CurrentUser() user: AuthUser) {
+    return this.impersonation.targets(user);
+  }
+
+  @Roles('super_admin', 'admin_tracer')
+  @Throttle({ default: { limit: 20, ttl: 3_600_000 } })
+  @Post('impersonate/:userId')
+  @HttpCode(200)
+  async impersonate(@CurrentUser() user: AuthUser, @Param('userId', ParseBigIntPipe) userId: bigint, @Req() req: Request, @ReqMeta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
+    return this.session(res, await this.impersonation.start(user, userId, req.cookies?.[COOKIE], meta));
+  }
+
+  @Post('impersonation/stop')
+  @HttpCode(200)
+  async stopImpersonation(@CurrentUser() user: AuthUser, @Req() req: Request, @ReqMeta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
+    return this.session(res, await this.impersonation.stop(user, req.cookies?.[COOKIE], meta));
   }
 
   // ---- aktivasi (B4)
@@ -151,7 +184,7 @@ export class AuthController {
   @Post('activation/:token/otp')
   @HttpCode(200)
   activationOtp(@Param('token') token: string, @Body() dto: OtpDto) {
-    return this.accounts.sendActivationOtp(token, dto.channel, dto.target);
+    return this.accounts.sendActivationOtp(token, dto.target);
   }
 
   @Public()

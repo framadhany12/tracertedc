@@ -1,10 +1,9 @@
-import { HttpStatus, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Channel, OutboundPurpose, Prisma } from '@prisma/client';
 import { appendFile, mkdir } from 'fs/promises';
 import { createTransport, Transporter } from 'nodemailer';
 import { resolve } from 'path';
-import { AppException } from '../../common/app-exception';
 import { QueueService } from '../../infra/queue.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
@@ -29,7 +28,10 @@ interface DeliveryJob {
 
 const render = (text: string, vars: Record<string, string>) => text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => vars[k] ?? '');
 
-/** Semua email/WA lewat sini: tercatat di outbound_messages, dikirim lewat antrean. */
+/**
+ * Semua email lewat sini: tercatat di outbound_messages, dikirim lewat antrean.
+ * Pengiriman WhatsApp sudah dihapus; permintaan kanal selain email diabaikan (tidak dicatat, tidak dikirim).
+ */
 @Injectable()
 export class MessagingService implements OnModuleInit {
   private readonly logger = new Logger('Messaging');
@@ -52,12 +54,12 @@ export class MessagingService implements OnModuleInit {
         auth: this.config.get('SMTP_USER') ? { user: this.config.get('SMTP_USER'), pass: this.config.get('SMTP_PASS') } : undefined,
       });
     }
-    this.queue.register('mail', (_name, data) => this.deliver('email', data));
-    this.queue.register('whatsapp', (_name, data) => this.deliver('whatsapp', data));
+    this.queue.register('mail', (_name, data) => this.deliver(data));
   }
 
-  /** Mengembalikan null bila penerima kosong (dicatat sebagai skipped agar terlihat di dasbor). */
+  /** Penerima kosong dicatat sebagai skipped agar terlihat di dasbor. Kanal selain email → null. */
   async send(input: SendInput, tx: Tx = this.prisma) {
+    if (input.channel !== 'email') return null;
     const template = await tx.messageTemplate.findUnique({ where: { code_channel: { code: input.templateCode, channel: input.channel } } });
     const recipient = input.recipient?.trim();
     const base = {
@@ -79,17 +81,17 @@ export class MessagingService implements OnModuleInit {
       subject: template.subject ? render(template.subject, vars) : null,
       body: render(template.body, vars),
     };
-    await this.queue.add(input.channel === 'email' ? 'mail' : 'whatsapp', input.purpose, job);
+    await this.queue.add('mail', input.purpose, job);
     return row;
   }
 
-  private async deliver(channel: Channel, job: DeliveryJob) {
+  private async deliver(job: DeliveryJob) {
     const row = await this.prisma.outboundMessage.findUnique({ where: { id: BigInt(job.outboundId) } });
     // Baris dibuat di dalam transaksi pemanggil; bila belum commit, lempar agar antrean mencoba lagi.
     if (!row) throw new Error(`outbound ${job.outboundId} belum ada`);
     if (row.status !== 'queued') return;
     try {
-      const providerMessageId = channel === 'email' ? await this.sendEmail(row.recipient, job) : await this.sendWhatsapp(row.recipient, job);
+      const providerMessageId = await this.sendEmail(row.recipient, job);
       await this.prisma.outboundMessage.update({
         where: { id: row.id },
         data: { status: 'sent', sentAt: new Date(), providerMessageId, errorMessage: null },
@@ -111,21 +113,7 @@ export class MessagingService implements OnModuleInit {
     return info.messageId?.slice(0, 100) ?? null;
   }
 
-  private async sendWhatsapp(to: string, job: DeliveryJob) {
-    const driver = this.config.get('WA_DRIVER', 'log');
-    if (driver === 'log') return this.devOutbox('whatsapp', to, job);
-    if (driver !== 'fonnte') throw new Error(`WA_DRIVER ${driver} belum didukung`);
-    const res = await fetch('https://api.fonnte.com/send', {
-      method: 'POST',
-      headers: { Authorization: this.config.getOrThrow('WA_TOKEN') },
-      body: new URLSearchParams({ target: to, message: job.body }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { status?: boolean; id?: unknown; reason?: string };
-    if (!res.ok || body.status === false) throw new Error(body.reason ?? `Fonnte HTTP ${res.status}`);
-    return Array.isArray(body.id) ? String(body.id[0]) : body.id ? String(body.id) : null;
-  }
-
-  /** Tanpa SMTP/provider: pesan ditulis ke storage/outbox.log agar alur aktivasi bisa diuji lokal. */
+  /** Tanpa SMTP: pesan ditulis ke storage/outbox.log agar alur aktivasi bisa diuji lokal. */
   private async devOutbox(channel: Channel, to: string, job: DeliveryJob) {
     const dir = resolve(this.config.get('STORAGE_DIR', 'storage'));
     await mkdir(dir, { recursive: true });
@@ -134,11 +122,4 @@ export class MessagingService implements OnModuleInit {
     return `dev-${job.outboundId}`;
   }
 
-  /** Status dari webhook provider WA. Token dicek di controller. */
-  async applyProviderStatus(providerMessageId: string, status: string) {
-    const map: Record<string, 'sent' | 'delivered' | 'failed'> = { sent: 'sent', delivered: 'delivered', read: 'delivered', failed: 'failed', invalid: 'failed' };
-    const next = map[status.toLowerCase()];
-    if (!next) throw new AppException('VALIDATION_FAILED', 'Status tidak dikenal.', HttpStatus.UNPROCESSABLE_ENTITY);
-    await this.prisma.outboundMessage.updateMany({ where: { providerMessageId }, data: { status: next } });
-  }
 }

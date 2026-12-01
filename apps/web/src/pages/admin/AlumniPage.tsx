@@ -60,7 +60,6 @@ export function AlumniPage() {
     if (urlQuery !== null) setFilters((f) => ({ ...f, q: urlQuery, page: 1 }));
   }, [urlQuery]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [channels, setChannels] = useState<('email' | 'whatsapp')[]>(['email', 'whatsapp']);
   // Prodi sesuai cakupan admin (admin jurusan hanya melihat prodi di jurusannya; super admin semua).
   const programs = useQuery({ queryKey: ['career-programs'], queryFn: () => get<StudyProgramRef[]>('/admin/career/programs') });
   const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== '' && v !== false).map(([k, v]) => [k, String(v)]));
@@ -68,7 +67,7 @@ export function AlumniPage() {
   const failed = useQuery({ queryKey: ['failed-deliveries'], queryFn: () => get<FailedDelivery[]>('/admin/deliveries/failed') });
 
   const action = useMutation({
-    mutationFn: (kind: 'generate' | 'resend') => post<{ created?: number; resent?: number; sent?: number; skipped: number }>(`/admin/accounts/${kind}`, { alumniIds: [...selected], channels }),
+    mutationFn: (kind: 'generate' | 'resend') => post<{ created?: number; resent?: number; sent?: number; skipped: number }>(`/admin/accounts/${kind}`, { alumniIds: [...selected] }),
     onSuccess: () => {
       setSelected(new Set());
       queryClient.invalidateQueries({ queryKey: ['admin-alumni'] });
@@ -93,7 +92,7 @@ export function AlumniPage() {
   return (
     <>
       <PageHeader eyebrow="Alumni" title="Data & akun alumni">
-        Akun dibuat dari data alumni. Tautan aktivasi dikirim ke email dan/atau WhatsApp. Menekan "Buat akun & kirim" lagi tidak membuat akun ganda; alumni yang belum aktivasi mendapat tautan baru.
+        Akun dibuat dari data alumni. Tautan aktivasi dikirim ke email alumni. Menekan "Buat akun & kirim" lagi tidak membuat akun ganda; alumni yang belum aktivasi mendapat tautan baru. Alumni tanpa email diaktifkan lewat tombol kunci (aktivasi manual).
       </PageHeader>
 
       <div className="mb-4 grid gap-3 rounded-xl border border-hairline bg-panel p-3 md:grid-cols-[minmax(0,1fr)_200px_140px_200px]">
@@ -121,14 +120,8 @@ export function AlumniPage() {
       <div className="sticky top-16 z-10 mb-4 flex flex-col gap-3 border-b border-hairline-soft bg-page/95 py-3 backdrop-blur lg:flex-row lg:items-center lg:justify-between">
         <p className="text-body-sm text-charcoal">{selected.size ? `${selected.size} alumni dipilih` : 'Pilih alumni untuk membuat akun atau mengirim ulang tautan.'}</p>
         <div className="flex flex-wrap items-center gap-3">
-          <fieldset className="flex gap-4">
-            <legend className="sr-only">Kirim lewat</legend>
-            {(['email', 'whatsapp'] as const).map((c) => (
-              <Checkbox key={c} label={c === 'email' ? 'Email' : 'WhatsApp'} checked={channels.includes(c)} onChange={(e) => setChannels((cs) => (e.target.checked ? [...cs, c] : cs.filter((x) => x !== c)))} />
-            ))}
-          </fieldset>
-          <Button busy={action.isPending && action.variables === 'generate'} disabled={!selected.size || !channels.length} onClick={() => action.mutate('generate')}>Buat akun & kirim</Button>
-          <Button variant="secondary" busy={action.isPending && action.variables === 'resend'} disabled={!selected.size || !channels.length} onClick={() => action.mutate('resend')}>Kirim ulang tautan</Button>
+          <Button busy={action.isPending && action.variables === 'generate'} disabled={!selected.size} onClick={() => action.mutate('generate')}>Buat akun & kirim</Button>
+          <Button variant="secondary" busy={action.isPending && action.variables === 'resend'} disabled={!selected.size} onClick={() => action.mutate('resend')}>Kirim ulang tautan</Button>
           <Button variant="danger" disabled={!selected.size} onClick={() => { remove.reset(); setConfirmDelete(true); }}>Hapus</Button>
         </div>
       </div>
@@ -245,7 +238,7 @@ export function AlumniPage() {
   );
 }
 
-/** Aktivasi manual / atur sandi sementara saat tautan email atau WA tidak sampai. */
+/** Aktivasi manual / atur sandi sementara saat tautan email tidak sampai atau alumni tidak punya email. */
 function ManualActivation({ alumni: a, onClose, onDone }: { alumni: AlumniRow | null; onClose: () => void; onDone: () => void }) {
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(true);
@@ -275,7 +268,7 @@ function ManualActivation({ alumni: a, onClose, onDone }: { alumni: AlumniRow | 
       open={!!a}
       onClose={close}
       title={a ? `${isActive ? 'Atur sandi' : 'Aktivasi manual'} · ${a.name}` : 'Aktivasi manual'}
-      description={isActive ? 'Sandi lama tidak berlaku lagi dan sesi yang berjalan diputus.' : 'Akun langsung aktif tanpa menunggu tautan email atau WhatsApp.'}
+      description={isActive ? 'Sandi lama tidak berlaku lagi dan sesi yang berjalan diputus.' : 'Akun langsung aktif tanpa menunggu tautan email.'}
       footer={
         save.isSuccess ? (
           <Button onClick={close}>Selesai</Button>

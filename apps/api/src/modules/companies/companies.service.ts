@@ -4,6 +4,7 @@ import * as argon2 from 'argon2';
 import { AppException, forbidden, notFound } from '../../common/app-exception';
 import { isUniversityScope } from '../../common/admin-scope';
 import type { AuthUser, RequestMeta } from '../../common/decorators';
+import { ActiveAccountGuard } from '../../common/guards/active-account.guard';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AccountsService } from '../auth/accounts.service';
@@ -251,6 +252,47 @@ export class CompaniesService {
       await this.audit.log({ userId: user.id, action: 'company.admin_create_account', subjectType: 'company', subjectId: companyId, newValues: { email: account.email.toLowerCase() }, meta }, tx);
     });
     return { email: account.email.toLowerCase(), mustChangePassword: true };
+  }
+
+  /**
+   * Admin (universitas) / super admin mereset sandi akun perusahaan, mis. pemilik lupa sandi dan tidak bisa memakai email.
+   * Sandi baru bersifat sementara: wajib diganti saat masuk. Semua sesi dan tautan reset/aktivasi lama dicabut.
+   * Akun yang dikunci karena salah sandi dibuka kembali; status perusahaan (mis. disuspend) tidak berubah.
+   */
+  async adminResetMemberPassword(user: AuthUser, companyId: bigint, userId: bigint, password: string, meta: RequestMeta) {
+    await this.assertReviewer(user);
+    const member = await this.prisma.companyUser.findFirst({
+      where: { companyId, userId, company: { deletedAt: null }, user: { deletedAt: null } },
+      include: { user: { select: { email: true, status: true } } },
+    });
+    if (!member) throw notFound('Akun perusahaan');
+    const hash = await argon2.hash(password);
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          password: hash,
+          mustChangePassword: true,
+          failedLoginCount: 0,
+          lockedUntil: null,
+          ...(member.user.status === 'pending_activation' ? { status: 'active' as const, emailVerifiedAt: now } : {}),
+        },
+      }),
+      this.prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } }),
+      this.prisma.accountActivation.updateMany({ where: { userId, usedAt: null, revokedAt: null }, data: { revokedAt: now } }),
+      this.prisma.passwordResetToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } }),
+    ]);
+    ActiveAccountGuard.invalidate(userId);
+    await this.audit.log({
+      userId: user.id,
+      action: 'company.admin_reset_password',
+      subjectType: 'company',
+      subjectId: companyId,
+      newValues: { memberUserId: userId.toString(), email: member.user.email, mustChangePassword: true },
+      meta,
+    });
+    return { email: member.user.email, mustChangePassword: true };
   }
 
   /** Sandi sementara dari admin: email dianggap sudah dicek admin, dan sandi wajib diganti saat pertama masuk. */

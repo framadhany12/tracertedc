@@ -21,9 +21,9 @@ export function useRealtime() {
     const s = io({ path: '/api/v1/socket', auth: (cb) => cb({ token: getAccessToken() }), transports: ['websocket'] });
     socket = s;
     const inv = (...keys: unknown[][]) => keys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
-    s.on('notification:new', () => inv(['notifications']));
-    s.on('application:status', () => inv(['applications'], ['job']));
-    s.on('application:new', () => inv(['employer-jobs'], ['applicants']));
+    s.on('notification:new', () => inv(['notifications'], ['nav-counts']));
+    s.on('application:status', () => inv(['applications'], ['job'], ['nav-counts']));
+    s.on('application:new', () => inv(['employer-jobs'], ['applicants'], ['nav-counts']));
     s.on('message:new', (p: { conversationId: string }) => inv(['conversations'], ['messages', p.conversationId]));
     s.on('message:read', (p: { conversationId: string }) => inv(['messages', p.conversationId]));
     s.on('import:progress', (p: { batchId: string }) => inv(['import-batch', p.batchId], ['import-batches']));

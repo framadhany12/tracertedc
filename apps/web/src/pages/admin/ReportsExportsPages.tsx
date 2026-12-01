@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { IconButton, RowActions } from '../../components/IconButton';
 import { Badge, Button, Card, cx, EmptyState, ErrorState, Field, Loading, Notice, PageHeader, Select, TableWrap } from '../../components/ui';
-import { get, openSigned, post } from '../../lib/api';
-import { formatDateTime } from '../../lib/format';
+import { download, get, openSigned, post } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { formatDate, formatDateTime } from '../../lib/format';
 import type { StudyProgramRef, TracerPeriod } from '../../lib/types';
 
 // ---------------------------------------------------------------- laporan pesan (E5)
@@ -111,10 +112,16 @@ const labelModes: { value: LabelMode; title: string; hint: string }[] = [
 ];
 const labelModeText = (j: ExportJob) => (j.type !== 'kemdikti' ? '' : j.filters?.labelMode === 'pertanyaan' ? ' · teks pertanyaan' : ' · kode Kemdiktisaintek');
 
+type ScopedProgram = StudyProgramRef & { department?: { name: string } | null };
+
 export function ExportsPage() {
   const queryClient = useQueryClient();
   const periods = useQuery({ queryKey: ['periods'], queryFn: () => get<TracerPeriod[]>('/admin/tracer-periods') });
-  const programs = useQuery({ queryKey: ['study-programs'], queryFn: () => get<StudyProgramRef[]>('/master/study-programs') });
+  const { user } = useAuth();
+  const univ = user?.adminScope === 'universitas';
+  // Hanya prodi dalam cakupan admin: admin jurusan otomatis mendapat prodi di jurusannya saja.
+  const programs = useQuery({ queryKey: ['career-programs'], queryFn: () => get<ScopedProgram[]>('/admin/career/programs') });
+  const departments = [...new Set((programs.data ?? []).map((p) => p.department?.name).filter(Boolean))].join(', ');
   const jobs = useQuery({
     queryKey: ['exports'],
     queryFn: () => get<ExportJob[]>('/admin/exports'),
@@ -139,7 +146,7 @@ export function ExportsPage() {
   return (
     <>
       <PageHeader eyebrow="Tracer study" title="Ekspor data">
-        Data tracer study bisa diekspor dengan kode Kemdiktisaintek (untuk diunggah) atau dengan teks pertanyaan (untuk dibaca kampus). Pada format kode, baris dengan kolom wajib kosong tetap diekspor dan dicantumkan di sheet "peringatan". Berkas tersedia 7 hari.
+        Data tracer study bisa diekspor dengan kode Kemdiktisaintek (untuk diunggah) atau dengan teks pertanyaan (untuk dibaca kampus). Pada format kode, baris dengan kolom wajib kosong tetap diekspor dan dicantumkan di sheet "peringatan". Setiap isian wilayah (provinsi, kabupaten/kota) disertai kolom kode wilayah Kemdiktisaintek. Berkas tersedia 7 hari.
       </PageHeader>
       <Card>
         <form
@@ -177,11 +184,19 @@ export function ExportsPage() {
           <Field label="Program studi">
             {(p) => (
               <Select {...p} value={form.studyProgramId} onChange={set('studyProgramId')}>
-                <option value="">Semua dalam cakupan saya</option>
+                <option value="">{univ ? 'Semua program studi' : `Semua prodi ${departments ? `jurusan ${departments}` : 'dalam cakupan saya'}`}</option>
                 {programs.data?.map((x) => <option key={x.id} value={x.id}>{x.level} {x.name}</option>)}
               </Select>
             )}
           </Field>
+          {!univ && (
+            <div className="sm:col-span-2 xl:col-span-4">
+              <Notice tone="info">
+                Ekspor otomatis hanya berisi data {departments ? <>jurusan <strong>{departments}</strong></> : 'prodi dalam cakupan Anda'}
+                {programs.data?.length ? ` (${programs.data.map((p) => `${p.level} ${p.name}`).join(', ')})` : ''}.
+              </Notice>
+            </div>
+          )}
           {form.type === 'kemdikti' && (
             <fieldset className="sm:col-span-2 xl:col-span-4">
               <legend className="mb-2 text-body-sm font-medium text-ink">Format kolom</legend>
@@ -270,6 +285,86 @@ export function ExportsPage() {
           </TableWrap>
         )}
       </section>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- laporan akhir (Word, template TRACER-01)
+
+/**
+ * Laporan akhir tracer study sesuai template kampus, per periode pengisian.
+ * Admin prodi/jurusan otomatis hanya prodinya; admin universitas & super admin bisa semua prodi atau satu prodi.
+ */
+export function FinalReportPage() {
+  const { user } = useAuth();
+  const univ = user?.adminScope === 'universitas';
+  const periods = useQuery({ queryKey: ['periods'], queryFn: () => get<TracerPeriod[]>('/admin/tracer-periods') });
+  const programs = useQuery({ queryKey: ['career-programs'], queryFn: () => get<ScopedProgram[]>('/admin/career/programs') });
+  const [periodId, setPeriodId] = useState('');
+  const [studyProgramId, setStudyProgramId] = useState('');
+  const period = periods.data?.find((p) => p.id === periodId);
+  const onlyProgram = !univ && programs.data?.length === 1 ? programs.data[0] : null;
+
+  const build = useMutation({
+    mutationFn: () => {
+      const params = new URLSearchParams({ periodId });
+      if (studyProgramId) params.set('studyProgramId', studyProgramId);
+      const program = programs.data?.find((p) => p.id === (studyProgramId || onlyProgram?.id));
+      const slug = (program ? `${program.level}-${program.name}` : univ ? 'semua-prodi' : 'jurusan').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      return download(`/admin/final-report/docx?${params}`, `laporan-tracer-study-${period?.graduationYearTo ?? ''}-${slug}.docx`);
+    },
+  });
+
+  return (
+    <>
+      <PageHeader eyebrow="Tracer study" title="Laporan akhir">
+        Laporan Tracer Study dalam format Word sesuai template kampus (dokumen TRACER-01): sampul, daftar isi, BAB I pendahuluan, BAB II hasil dan analisis, BAB III kesimpulan dan saran, serta lampiran data responden. Angka dihitung dari kuesioner yang sudah selesai diisi pada periode yang dipilih.
+      </PageHeader>
+      <Card>
+        <form
+          className="grid gap-4 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            build.mutate();
+          }}
+        >
+          <Field label="Periode pengisian" required>
+            {(p) => (
+              <Select {...p} value={periodId} onChange={(e) => setPeriodId(e.target.value)}>
+                <option value="">{periods.isPending ? 'Memuat…' : 'Pilih periode'}</option>
+                {periods.data?.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name} · lulusan {x.graduationYearFrom === x.graduationYearTo ? x.graduationYearTo : `${x.graduationYearFrom}–${x.graduationYearTo}`}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          {onlyProgram ? (
+            <Field label="Program studi">{(p) => <Select {...p} value="" disabled><option value="">{onlyProgram.level} {onlyProgram.name}</option></Select>}</Field>
+          ) : (
+            <Field label="Program studi" hint={univ ? 'Kosongkan untuk laporan seluruh program studi.' : 'Kosongkan untuk semua prodi di jurusan Anda.'}>
+              {(p) => (
+                <Select {...p} value={studyProgramId} onChange={(e) => setStudyProgramId(e.target.value)}>
+                  <option value="">{univ ? 'Seluruh program studi' : 'Semua prodi dalam cakupan saya'}</option>
+                  {programs.data?.map((x) => <option key={x.id} value={x.id}>{x.level} {x.name}</option>)}
+                </Select>
+              )}
+            </Field>
+          )}
+          {period && (
+            <div className="sm:col-span-2">
+              <Notice tone="info">
+                Periode {period.name}: pengisian {formatDate(period.startsAt)} s.d. {formatDate(period.endsAt)}, tahun akademik {period.graduationYearTo}/{period.graduationYearTo + 1}. Daftar isi dan jumlah halaman diperbarui otomatis saat berkas dibuka di Microsoft Word.
+              </Notice>
+            </div>
+          )}
+          {build.error && <div className="sm:col-span-2"><Notice tone="error">{(build.error as Error).message}</Notice></div>}
+          <div className="flex justify-end sm:col-span-2">
+            <Button type="submit" busy={build.isPending} disabled={!periodId}>Unduh laporan (.docx)</Button>
+          </div>
+        </form>
+      </Card>
     </>
   );
 }

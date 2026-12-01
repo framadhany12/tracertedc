@@ -3,6 +3,7 @@ import { CampusContacts } from '../../components/CampusContacts';
 import { FormEvent, useEffect, useState } from 'react';
 import { CompanyBadge } from '../../components/status';
 import { Button, ButtonLink, Card, Checkbox, ErrorState, Field, Input, Loading, Notice, PageHeader, Textarea } from '../../components/ui';
+import { RegionFields } from '../../components/RegionFields';
 import { ApiError, get, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { formatDateTime } from '../../lib/format';
@@ -124,12 +125,7 @@ export function CompanyPage() {
               {(p) => <Textarea {...p} value={form.address} onChange={set('address')} rows={2} disabled={!editable} />}
             </Field>
             <div className="grid gap-5 sm:grid-cols-2">
-              <Field label="Kota" required>
-                {(p) => <Input {...p} value={form.city} onChange={set('city')} disabled={!editable} />}
-              </Field>
-              <Field label="Provinsi" required>
-                {(p) => <Input {...p} value={form.province} onChange={set('province')} disabled={!editable} />}
-              </Field>
+              <RegionFields required disabled={!editable} province={form.province} city={form.city} onChange={(r) => setForm((f) => ({ ...f, ...r }))} />
             </div>
             <Field label="Situs web">
               {(p) => <Input {...p} type="url" value={form.website} onChange={set('website')} placeholder="https://" disabled={!editable} />}

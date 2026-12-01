@@ -116,6 +116,12 @@ export class QuestionnairesController {
     return this.svc.rename(u, id, dto.title);
   }
 
+  @Delete('questionnaires/:id')
+  @HttpCode(204)
+  async remove(@CurrentUser() u: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @ReqMeta() meta: RequestMeta) {
+    await this.svc.deleteQuestionnaire(u, id, meta);
+  }
+
   @Post('questionnaires/:id/duplicate')
   duplicate(@CurrentUser() u: AuthUser, @Param('id', ParseBigIntPipe) id: bigint, @ReqMeta() meta: RequestMeta) {
     return this.svc.duplicate(u, id, meta);

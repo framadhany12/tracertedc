@@ -28,7 +28,7 @@ export function TracerPage() {
           title="Tidak ada periode tracer yang sedang dibuka"
           action={data.portalOpen ? <ButtonLink to="/lowongan">Lihat lowongan</ButtonLink> : undefined}
         >
-          Kampus akan mengirim pemberitahuan lewat email atau WhatsApp saat periode untuk angkatan Anda dibuka.
+          Kampus akan mengirim pemberitahuan lewat email dan notifikasi aplikasi saat periode untuk angkatan Anda dibuka.
         </EmptyState>
       </>
     );

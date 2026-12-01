@@ -27,7 +27,9 @@ export class AuditService {
         subjectType: entry.subjectType,
         subjectId: entry.subjectId,
         oldValues: entry.oldValues,
-        newValues: entry.newValues,
+        newValues: entry.meta?.impersonatorId
+          ? { ...(entry.newValues && typeof entry.newValues === 'object' && !Array.isArray(entry.newValues) ? entry.newValues : { value: entry.newValues ?? null }), impersonatedBy: entry.meta.impersonatorId.toString() }
+          : entry.newValues,
         ipAddress: entry.meta?.ip,
         userAgent: entry.meta?.userAgent,
       },

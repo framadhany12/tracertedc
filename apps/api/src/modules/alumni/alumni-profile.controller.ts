@@ -3,7 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Transform } from 'class-transformer';
 import { IsArray, IsBoolean, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { AuthUser, CurrentUser, Roles } from '../../common/decorators';
-import { findOrCreateSkill, NewSkillDto } from '../../common/skills';
+import { findOrCreateSkill, NewSkillDto, skillOptions } from '../../common/skills';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AlumniService } from './alumni.service';
 
@@ -47,6 +47,6 @@ export class AlumniProfileController {
 
   @Get('skills/options')
   skillOptions() {
-    return this.prisma.skill.findMany({ orderBy: { name: 'asc' } });
+    return skillOptions(this.prisma);
   }
 }
