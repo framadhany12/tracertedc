@@ -60,7 +60,7 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
         onClose();
       }}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="mx-auto mb-auto mt-[10vh] w-[calc(100%-2rem)] max-w-[640px] rounded-xl border border-hairline bg-panel p-0 text-charcoal shadow-mockup backdrop:bg-black/50 max-sm:m-0 max-sm:h-full max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0"
+      className="modal-panel mx-auto mb-auto mt-[10vh] w-[calc(100%-2rem)] max-w-[640px] rounded-xl border border-hairline bg-panel p-0 text-charcoal shadow-mockup backdrop:bg-black/50 max-sm:m-0 max-sm:h-full max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0"
     >
       {open && <PaletteBody onClose={onClose} />}
     </dialog>

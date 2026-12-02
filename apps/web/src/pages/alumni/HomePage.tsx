@@ -36,7 +36,7 @@ export function HomePage() {
         <PageHeader eyebrow={`${p.studyProgram.level} ${p.studyProgram.name} · lulus ${formatDate(p.graduationDate)}`} title={`${greetingFor(new Date())}, ${p.name}`} />
 
         {pending && t.period && t.response ? (
-          // Satu-satunya tindakan yang diharapkan dari alumni di halaman ini, jadi satu-satunya isian oranye.
+          // Satu-satunya tindakan yang diharapkan dari alumni di halaman ini, jadi satu-satunya isian aksen.
           <section className="rounded-xl bg-brand-strong p-5 text-on-brand sm:p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>

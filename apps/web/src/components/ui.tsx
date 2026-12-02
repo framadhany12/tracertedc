@@ -201,12 +201,13 @@ export function ErrorState({ error, retry }: { error: unknown; retry?: () => voi
 export function PageHeader({ eyebrow, title, children, actions }: { eyebrow?: string; title: string; children?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="mb-6 flex flex-col gap-4 sm:mb-8 md:flex-row md:items-end md:justify-between">
-      <div>
+      <div className="min-w-0 flex-1">
         {eyebrow && <p className="mb-1.5 text-body-sm font-medium text-brand-strong">{eyebrow}</p>}
         <h1 className="text-[26px] font-bold leading-tight tracking-[-0.5px] sm:text-[30px] [.app-theme_&]:text-[26px] sm:[.app-theme_&]:text-[34px]">{title}</h1>
         {children && <div className="mt-2 max-w-prose text-body-md text-steel">{children}</div>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {/* Aksi tetap rapat di kanan pada layar lebar, tidak terdesak judul menjadi satu kolom sempit. */}
+      {actions && <div className="flex flex-wrap gap-2 md:shrink-0 md:justify-end">{actions}</div>}
     </header>
   );
 }
@@ -235,14 +236,14 @@ export function Modal({ open, onClose, title, description, children, footer, siz
       }}
       onClick={(e) => e.target === ref.current && onClose()}
       className={cx(
-        'm-auto w-[calc(100%-2rem)] rounded-xl border border-hairline bg-panel p-0 text-charcoal shadow-mockup backdrop:bg-black/50 backdrop:backdrop-blur-[2px]',
+        'modal-panel m-auto w-[calc(100%-2rem)] rounded-xl border border-hairline bg-panel p-0 text-charcoal shadow-mockup backdrop:bg-black/50 backdrop:backdrop-blur-[2px]',
         size === 'lg' ? 'max-w-[880px]' : 'max-w-[560px]',
       )}
     >
       {open && (
-        <div className="flex max-h-[calc(100vh-4rem)] flex-col">
-          <header className="flex items-start justify-between gap-4 border-b border-hairline-soft px-5 py-4 sm:px-6">
-            <div>
+        <div className="flex max-h-[calc(100dvh-4rem)] flex-col">
+          <header className="flex shrink-0 items-start justify-between gap-4 border-b border-hairline-soft px-5 py-4 sm:px-6">
+            <div className="min-w-0">
               <h2 id={titleId} className="text-h5">{title}</h2>
               {description && <div className="mt-1 text-body-sm text-steel">{description}</div>}
             </div>
@@ -250,8 +251,8 @@ export function Modal({ open, onClose, title, description, children, footer, siz
               <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
             </button>
           </header>
-          <div className="overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
-          {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-hairline-soft bg-surface-soft px-5 py-3 sm:px-6">{footer}</footer>}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>
+          {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-hairline-soft bg-surface-soft px-5 py-3 sm:px-6">{footer}</footer>}
         </div>
       )}
     </dialog>

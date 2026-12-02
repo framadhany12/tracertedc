@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { IconButton, RowActions } from '../../components/IconButton';
-import { Badge, Button, Checkbox, EmptyState, ErrorState, Field, Input, Loading, Modal, Mono, Notice, PageHeader, SearchInput, Select } from '../../components/ui';
+import { Badge, Button, Checkbox, EmptyState, ErrorState, Field, Input, Loading, Modal, Mono, Notice, PageHeader, SearchInput, Select, TableWrap } from '../../components/ui';
 import { get, post } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import type { StudyProgramRef } from '../../lib/types';
@@ -146,7 +146,7 @@ export function AlumniPage() {
         <EmptyState title="Tidak ada alumni yang cocok">Ubah filter, atau impor data alumni dari menu Impor data.</EmptyState>
       ) : (
         <>
-          <div className="relative overflow-x-auto rounded-xl border border-hairline bg-panel">
+          <TableWrap>
             <table className="data-table min-w-[860px]">
               <thead>
                 <tr>
@@ -184,7 +184,7 @@ export function AlumniPage() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <div className="mt-4 flex items-center justify-between text-body-sm text-steel">
             <span>{list.data.total} alumni</span>
             <div className="flex gap-2">

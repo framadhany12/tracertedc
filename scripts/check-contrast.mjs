@@ -6,8 +6,8 @@ const cssPath = fileURLToPath(new URL('../apps/web/src/index.css', import.meta.u
 const css = readFileSync(cssPath, 'utf8');
 
 const themes = {
-  terang: { ...parseTokenBlock(css, ':root'), ...parseTokenBlock(css, '.app-theme') },
-  gelap: { ...parseTokenBlock(css, ":root[data-theme='dark']"), ...parseTokenBlock(css, ":root[data-theme='dark'] .app-theme") },
+  terang: parseTokenBlock(css, ':root'),
+  gelap: parseTokenBlock(css, ":root[data-theme='dark']"),
 };
 
 // [teks/depan, latar, ambang, keterangan]

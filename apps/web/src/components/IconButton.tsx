@@ -141,7 +141,7 @@ export function IconAnchor({ href, icon, label, tone = 'neutral', className }: {
   );
 }
 
-/** Wadah aksi baris: ikon rapat dan rata kanan. */
+/** Wadah aksi baris: ikon rapat, satu baris, dan rata kanan (tidak terlipat walau sel tabel menyempit). */
 export function RowActions({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx('flex flex-wrap items-center justify-end gap-0.5', className)}>{children}</div>;
+  return <div className={cx('flex flex-nowrap items-center justify-end gap-1', className)}>{children}</div>;
 }

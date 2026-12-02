@@ -84,7 +84,7 @@ function QuestionnairePanel({ q }: { q: StatsDashboard['questionnaire'] }) {
         </ChartCard>
         <ChartCard
           title="Kompetensi saat lulus dibanding yang diperlukan dalam pekerjaan"
-          hint="F17 · Batang biru = dikuasai saat lulus, oranye = diperlukan dalam pekerjaan. Rata-rata skala 1 (sangat rendah) – 5 (sangat tinggi). Diurutkan dari kesenjangan terbesar; selisih negatif berarti bekal saat lulus masih di bawah kebutuhan kerja."
+          hint="F17 · Warna batang mengikuti legenda: dikuasai saat lulus dan diperlukan dalam pekerjaan. Rata-rata skala 1 (sangat rendah) – 5 (sangat tinggi). Diurutkan dari kesenjangan terbesar; selisih negatif berarti bekal saat lulus masih di bawah kebutuhan kerja."
           className="lg:col-span-2"
         >
           <CompetencyGapChart items={q.competencies} />

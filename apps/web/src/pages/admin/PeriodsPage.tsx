@@ -252,7 +252,8 @@ function PeriodForm({ period, onDone }: { period?: PeriodRow; onDone: (note?: st
         <Checkbox label="Wajib (menu alumni terkunci sampai kuesioner selesai)" checked={form.isMandatory} disabled={locked} onChange={(e) => setForm((f) => ({ ...f, isMandatory: e.target.checked }))} />
       </div>
       {save.error && <div className="sm:col-span-2"><Notice tone="error">{(save.error as Error).message}</Notice></div>}
-      <div className="flex justify-end sm:col-span-2">
+      {/* Menempel di dasar modal seperti footer modal lain; -bottom-5 menutup padding badan modal supaya tidak ada celah di bawahnya. */}
+      <div className="sticky -bottom-5 -mx-5 -mb-5 flex justify-end border-t border-hairline-soft bg-surface-soft px-5 py-3 sm:col-span-2 sm:-mx-6 sm:px-6">
         <Button type="submit" busy={save.isPending} disabled={!form.questionnaireId || form.name.trim().length < 3 || badRange || badYears}>
           {period ? 'Simpan perubahan' : 'Simpan sebagai draf'}
         </Button>

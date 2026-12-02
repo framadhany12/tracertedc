@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button, Card, Checkbox, Notice } from '../../components/ui';
+import { Button, Card, Checkbox, Notice, TableWrap } from '../../components/ui';
 import { get, post } from '../../lib/api';
 import { formatDateTime, percent } from '../../lib/format';
 import { activityLabel, relevanceLabel } from '../../lib/labels';
@@ -60,7 +60,7 @@ export function ReminderPanel({ periodId, active }: { periodId: string; active: 
         <p className="mt-3 text-body-sm text-steel">Pengingat hanya bisa dikirim saat periode aktif.</p>
       )}
       {history.data && history.data.length > 0 && (
-        <div className="mt-4 relative overflow-x-auto rounded-xl border border-hairline bg-panel">
+        <TableWrap className="mt-4">
           <table className="data-table min-w-[640px]">
             <caption className="sr-only">Riwayat kampanye pengingat</caption>
             <thead>
@@ -86,7 +86,7 @@ export function ReminderPanel({ periodId, active }: { periodId: string; active: 
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </section>
   );

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { IconButton } from '../../components/IconButton';
 import { TracerBadge } from '../../components/status';
 import { RevisionHistory } from '../../components/tracer/RevisionHistory';
-import { Button, EmptyState, ErrorState, Field, Loading, Mono, Notice, PageHeader, Select, Textarea } from '../../components/ui';
+import { Button, EmptyState, ErrorState, Field, Loading, Mono, Notice, PageHeader, Select, Textarea, TableWrap } from '../../components/ui';
 import { get, post } from '../../lib/api';
 import { formatDate, formatDateTime, percent } from '../../lib/format';
 import { tracerStatusLabel } from '../../lib/labels';
@@ -91,7 +91,7 @@ function PeriodMonitoring({ periodId }: { periodId: string }) {
         {total.kontak > 0 && ` ${total.kontak} alumni tidak punya email maupun nomor HP, jadi tidak bisa diingatkan.`} Prodi dengan pengisian terendah di atas.
       </p>
 
-      <div className="relative overflow-x-auto rounded-xl border border-hairline bg-panel">
+      <TableWrap>
         <table className="data-table min-w-[820px]">
           <caption className="sr-only">Pengisian dan capaian IKU 1 per program studi</caption>
           <thead>
@@ -140,7 +140,7 @@ function PeriodMonitoring({ periodId }: { periodId: string }) {
             })}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       <p className="mt-2 text-caption text-steel">
         Capaian IKU 1 = responden yang bekerja layak, berwiraswasta, atau studi lanjut dibagi jumlah responden selesai. Ambang dibaca dari pengaturan sistem. Angka diperbarui otomatis saat alumni mengisi.
       </p>

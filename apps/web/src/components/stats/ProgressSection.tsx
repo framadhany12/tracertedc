@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { EmptyState, SearchInput, Select } from '../ui';
+import { EmptyState, SearchInput, Select, TableWrap } from '../ui';
 import type { StatsProgress } from '../../lib/types';
 import { Legend, percentText, ProgressBar } from './StatParts';
 
@@ -79,7 +79,7 @@ export function ProgressSection({ progress: p }: { progress: StatsProgress }) {
         )}
       </div>
 
-      <div className="relative mt-6 overflow-x-auto rounded-xl border border-hairline bg-panel">
+      <TableWrap className="mt-6">
         <table className="data-table min-w-[640px]">
           <caption className="sr-only">Rincian pengisian per program studi, {yearText(p.year)}</caption>
           <thead>
@@ -115,7 +115,7 @@ export function ProgressSection({ progress: p }: { progress: StatsProgress }) {
             </tr>
           </tfoot>
         </table>
-      </div>
+      </TableWrap>
     </>
   );
 }

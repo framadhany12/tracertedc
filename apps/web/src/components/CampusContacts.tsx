@@ -1,7 +1,7 @@
 import { useCampusContacts, whatsappLink } from '../lib/siteInfo';
 import type { ContactPerson } from '../lib/types';
 import { Icon } from './icons';
-import { ButtonLink, Card, cx } from './ui';
+import { ButtonLink, Card, cx, EmptyState, ErrorState, Loading } from './ui';
 
 function ContactItem({ c }: { c: ContactPerson }) {
   return (
@@ -37,9 +37,15 @@ function ContactItem({ c }: { c: ContactPerson }) {
 export function CampusContacts({ compact = false, className }: { compact?: boolean; className?: string }) {
   const q = useCampusContacts();
   const contacts = q.data ?? [];
-  if (q.isPending) return compact ? null : <p className="text-body-sm text-steel">Memuat kontak…</p>;
-  if (q.isError || !contacts.length) {
-    return compact ? null : <p className="text-body-sm text-steel">Belum ada kontak kampus yang dicantumkan.</p>;
+  if (compact && (q.isPending || q.isError || !contacts.length)) return null;
+  if (q.isPending) return <Loading what="kontak kampus" />;
+  if (q.isError) return <ErrorState error={q.error} retry={() => q.refetch()} />;
+  if (!contacts.length) {
+    return (
+      <EmptyState title="Belum ada kontak kampus">
+        Admin kampus belum mencantumkan petugas yang bisa dihubungi. Kontak muncul di sini setelah ditambahkan admin.
+      </EmptyState>
+    );
   }
   const shown = compact ? contacts.slice(0, 2) : contacts;
 

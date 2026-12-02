@@ -55,7 +55,7 @@ export function SuperDashboardPage() {
       )}
 
       {perProgram.length > 0 && (
-        <div className="mt-8 relative overflow-x-auto rounded-xl border border-hairline bg-panel">
+        <TableWrap className="mt-8">
           <table className="data-table min-w-[560px]">
             <caption className="sr-only">Pengisian per jurusan</caption>
             <thead>
@@ -72,7 +72,7 @@ export function SuperDashboardPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
 
       <p className="mt-8 text-body-md text-charcoal">
@@ -926,7 +926,7 @@ export function ExportMappingsPage() {
           </div>
           <Failure error={activate.error} />
           {!rows.length ? <EmptyState title="Belum ada pemetaan" /> : (
-            <div className="relative overflow-x-auto rounded-xl border border-hairline bg-panel">
+            <TableWrap>
               <table className="data-table min-w-[720px]">
                 <thead><tr><th className="font-medium">#</th><th className="font-medium">Header</th><th className="font-medium">Sumber</th><th className="font-medium">Konversi</th><th className="font-medium">Wajib</th></tr></thead>
                 <tbody>
@@ -941,7 +941,7 @@ export function ExportMappingsPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
         </>
       )}

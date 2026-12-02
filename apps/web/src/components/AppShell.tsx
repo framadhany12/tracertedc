@@ -343,8 +343,8 @@ export function AppShell() {
 
           {drawer && (
             <div className="fixed inset-0 z-40 lg:hidden">
-              <button type="button" aria-label="Tutup menu" className="absolute inset-0 bg-black/40" onClick={() => setDrawer(false)} />
-              <div id="drawer-nav" className="relative flex h-full w-[min(320px,85vw)] flex-col border-r border-hairline bg-sidebar">
+              <button type="button" aria-label="Tutup menu" className="drawer-scrim absolute inset-0 bg-black/40" onClick={() => setDrawer(false)} />
+              <div id="drawer-nav" className="drawer-panel relative flex h-full w-[min(320px,85vw)] flex-col border-r border-hairline bg-sidebar">
                 <div className="flex h-16 shrink-0 items-center justify-between px-4">
                   <Brand />
                   <button type="button" aria-label="Tutup menu" onClick={() => setDrawer(false)} className="flex h-11 w-11 items-center justify-center rounded-md text-ink hover:bg-surface">

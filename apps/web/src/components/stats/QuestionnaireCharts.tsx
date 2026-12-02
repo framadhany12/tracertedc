@@ -18,7 +18,7 @@ const SERIES = [
 ];
 
 /**
- * F17: perbandingan kompetensi saat lulus (biru) vs yang diperlukan pekerjaan (oranye), rata-rata skala 1–5,
+ * F17: perbandingan kompetensi saat lulus (chart-2) vs yang diperlukan pekerjaan (chart-1), rata-rata skala 1–5,
  * sebagai diagram batang berpasangan. Diurutkan dari kesenjangan terbesar; angka selisih selalu tertulis.
  */
 export function CompetencyGapChart({ items }: { items: Competency[] }) {

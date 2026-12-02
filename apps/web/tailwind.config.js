@@ -65,6 +65,8 @@ export default {
         mockup: '0 24px 48px -8px rgba(0,0,0,0.12)',
       },
       maxWidth: { prose: '720px' },
+      // ease-out bawaan (0,0,0.2,1) terasa berhenti mendadak di batang grafik 700 ms; kurva quint melambat lebih halus.
+      transitionTimingFunction: { out: 'cubic-bezier(0.22, 1, 0.36, 1)' },
     },
   },
   plugins: [],

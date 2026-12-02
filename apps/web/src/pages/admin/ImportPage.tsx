@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { Badge, Button, Card, cx, EmptyState, ErrorState, Loading, Mono, Notice, PageHeader } from '../../components/ui';
+import { Badge, Button, Card, cx, EmptyState, ErrorState, Loading, Mono, Notice, PageHeader, TableWrap } from '../../components/ui';
 import { download, get, post, upload } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/format';
 
@@ -209,7 +209,7 @@ function BatchDetailView({ id }: { id: string }) {
       {d.sample.length > 0 && (
         <>
           <p className="eyebrow mb-2">Contoh baris valid (maks 20)</p>
-          <div className="relative overflow-x-auto">
+          <TableWrap>
             <table className="data-table min-w-[720px]">
               <thead><tr><th className="font-medium">NIM</th><th className="font-medium">Nama</th><th className="font-medium">Prodi</th><th className="font-medium">Lulus</th><th className="font-medium">Sandi awal</th><th className="font-medium">Aksi</th></tr></thead>
               <tbody>
@@ -225,7 +225,7 @@ function BatchDetailView({ id }: { id: string }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         </>
       )}
       {d.errors.length > 0 && (
