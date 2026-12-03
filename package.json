@@ -8,6 +8,8 @@
   "scripts": {
     "start": "node scripts/dev.mjs",
     "dev": "node scripts/dev.mjs",
+    "build": "npm run build:shared && npm run build -w @tracer/web && npm run build -w @tracer/api",
+    "start:prod": "npm run start:prod -w @tracer/api",
     "build:shared": "npm run build -w @tracer/shared",
     "dev:api": "npm run start:dev -w @tracer/api",
     "dev:web": "npm run dev -w @tracer/web",

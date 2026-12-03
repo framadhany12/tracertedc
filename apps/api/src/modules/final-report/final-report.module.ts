@@ -14,7 +14,7 @@ import { AppendixRow, buildFinalReportDocx, readTemplate, ReportMeta } from './r
 import { computeStats, ReportProgram, ReportQuestion, ReportRespondent } from './report-stats';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-const webUrl = () => process.env.WEB_URL ?? 'http://localhost:5173';
+const webUrl = () => process.env.WEB_URL ?? 'http://localhost:3000';
 
 class FinalReportQuery {
   @BigIntField() periodId: bigint;

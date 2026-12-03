@@ -1,6 +1,6 @@
 // Satu perintah untuk menyalakan aplikasi: `npm start` (atau `npm run dev`).
-// Urutan: MySQL XAMPP → bebaskan port dari server Tracer lama → migrasi DB → build shared → API + web.
-// Ctrl+C mematikan API dan web. MySQL dibiarkan jalan (dipakai bersama aplikasi XAMPP lain).
+// Urutan: MySQL XAMPP → bebaskan port dari server Tracer lama → migrasi DB → build shared → API.
+// API sekaligus menyajikan web (Vite middleware), jadi semuanya di satu port. Ctrl+C mematikan API. MySQL dibiarkan jalan (dipakai bersama aplikasi XAMPP lain).
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import net from 'node:net';
@@ -11,10 +11,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const isWin = process.platform === 'win32';
 const XAMPP_DIR = process.env.XAMPP_DIR ?? 'C:\\xampp';
 const DB_PORT = 3306;
-const PORTS = [
-  { port: 3000, name: 'API' },
-  { port: 5173, name: 'web (Vite)' },
-];
+const PORTS = [{ port: 3000, name: 'API + web' }];
 
 const step = (msg) => console.log(`\x1b[1m› ${msg}\x1b[0m`);
 const fail = (msg) => {
@@ -99,12 +96,9 @@ run('npx prisma migrate deploy', path.join(ROOT, 'apps', 'api'));
 step('Membangun packages/shared');
 run('npm run build:shared');
 
-const tasks = [
-  { name: 'api', color: '\x1b[36m', script: 'dev:api' },
-  { name: 'web', color: '\x1b[35m', script: 'dev:web' },
-];
+const tasks = [{ name: 'app', color: '\x1b[36m', script: 'dev:api' }];
 
-step('Menjalankan API (http://localhost:3000/api/v1) dan web (http://localhost:5173)');
+step('Menjalankan aplikasi di http://localhost:3000 (API di /api/v1)');
 const children = tasks.map(({ name, color, script }) => {
   const child = spawn(`npm run ${script}`, { cwd: ROOT, shell: true, env: { ...process.env, FORCE_COLOR: '1' } });
   const prefix = `${color}[${name}]\x1b[0m `;
@@ -131,7 +125,7 @@ function shutdown(code) {
   stopping = true;
   for (const child of children) {
     if (child.exitCode !== null) continue;
-    // Di Windows, kill() tidak menjangkau proses cucu (nest/vite) lewat shell.
+    // Di Windows, kill() tidak menjangkau proses cucu (nest) lewat shell.
     if (isWin) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
     else child.kill('SIGTERM');
   }

@@ -10,16 +10,25 @@ npm run build:shared
 cp apps/api/.env.example apps/api/.env      # sesuaikan DATABASE_URL & JWT_ACCESS_SECRET
 npm run db:migrate                           # buat tabel
 npm run db:seed                              # data contoh
-npm start                                    # API http://localhost:3000/api/v1 + web http://localhost:5173
+npm start                                    # web + API di http://localhost:3000 (API di /api/v1)
 ```
 
 `npm start` (sama dengan `npm run dev`) menyalakan semuanya dengan urutan:
 1. MySQL XAMPP (`C:\xampp`, ubah lewat env `XAMPP_DIR`) bila port 3306 belum hidup.
-2. Mematikan server Tracer lama yang masih memegang port 3000/5173. Port yang dipegang aplikasi lain tidak disentuh; skrip berhenti dan menampilkan PID-nya.
+2. Mematikan server Tracer lama yang masih memegang port 3000. Port yang dipegang aplikasi lain tidak disentuh; skrip berhenti dan menampilkan PID-nya.
 3. `prisma migrate deploy`, lalu build `packages/shared`.
-4. API dan web dalam satu terminal (log berlabel `[api]` / `[web]`).
+4. API NestJS di port 3000. Proses yang sama menyajikan web lewat Vite middleware (HMR tetap jalan), jadi web dan API satu port dan satu origin.
 
-Ctrl+C mematikan API dan web. `npm run dev:api` dan `npm run dev:web` masih bisa dipakai terpisah.
+Ctrl+C mematikan aplikasi. Perubahan di `apps/api/src` me-restart proses (Vite ikut dimuat ulang); perubahan di `apps/web` cukup HMR.
+
+Produksi, tetap satu port:
+
+```
+npm run build          # shared + web (apps/web/dist) + API
+npm run start:prod     # NODE_ENV=production: API menyajikan apps/web/dist, rute SPA jatuh ke index.html
+```
+
+Set `WEB_URL` di `.env` ke alamat publik aplikasi (dipakai untuk tautan di email/WA). `WEB_DIR` opsional bila folder web tidak di `apps/web`.
 
 XAMPP MariaDB 10.4: `explicit_defaults_for_timestamp=1` wajib di `[mysqld]` `my.ini`. Tanpa itu kolom `TIMESTAMP` pertama tiap tabel diam-diam diberi `ON UPDATE CURRENT_TIMESTAMP` (mis. `refresh_tokens.expires_at` berubah tiap update). MySQL 8 sudah begitu secara default.
 

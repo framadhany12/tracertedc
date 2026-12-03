@@ -2,7 +2,8 @@
 const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 
 export default {
-  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  // relative: path dihitung dari file ini, bukan cwd (Vite bisa jalan dari proses API).
+  content: { relative: true, files: ['./index.html', './src/**/*.{ts,tsx}'] },
   theme: {
     extend: {
       colors: {

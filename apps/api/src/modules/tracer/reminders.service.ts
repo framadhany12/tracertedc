@@ -59,7 +59,7 @@ export class RemindersService {
 
     const limitPerDay = Number(await this.settings.get('reminder.max_per_24h', 1));
     const since = new Date(Date.now() - DAY_MS);
-    const web = process.env.WEB_URL ?? 'http://localhost:5173';
+    const web = process.env.WEB_URL ?? 'http://localhost:3000';
     let queued = 0;
     let skipped = 0;
     for (const r of responses) {

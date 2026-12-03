@@ -16,7 +16,7 @@ import { OtpService } from './otp.service';
 
 export const CONSENT_VERSION = '2026.1';
 const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
-const webUrl = () => process.env.WEB_URL ?? 'http://localhost:5173';
+const webUrl = () => process.env.WEB_URL ?? 'http://localhost:3000';
 
 export interface ActivationInput {
   password: string;

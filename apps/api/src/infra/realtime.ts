@@ -11,7 +11,7 @@ import {
 import type { Server, Socket } from 'socket.io';
 import { PrismaService } from '../prisma/prisma.service';
 
-export const SOCKET_OPTIONS = { path: '/api/v1/socket', cors: { origin: process.env.WEB_URL ?? 'http://localhost:5173', credentials: true } };
+export const SOCKET_OPTIONS = { path: '/api/v1/socket', cors: { origin: process.env.WEB_URL ?? 'http://localhost:3000', credentials: true } };
 
 export interface SocketUser {
   id: bigint;
